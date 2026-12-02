@@ -14,8 +14,8 @@ export function ptToUV(xPt, yPt) {
   ];
 }
 
-// Nodal origin of all 7 Objetivas vector fan cones in Illustrator (uuid 1268..1274)
-export const LENS_FAN_ORIGIN_PT = [-3131.01, 278.55];
+// Nodal origin of all 7 Objetivas vector fan cones in finalized Illustrator Artboard 2 (uuid 3036..3042)
+export const LENS_FAN_ORIGIN_PT = [-3129.87, 299.60];
 export const LENS_FAN_ORIGIN_UV = ptToUV(LENS_FAN_ORIGIN_PT[0], LENS_FAN_ORIGIN_PT[1]);
 
 // Telephoto high-res center plate covers 1 / TELE_PLATE_SCALE of the wide plate width & height
@@ -36,7 +36,7 @@ export function focalMmToSlider(mm) {
   return Math.round(t * 1000);
 }
 
-// 7 Reference anchor lenses matching the printed infographic cones & labels
+// 7 Reference anchor lenses matching the finalized printed infographic cones & labels (uuid 3035)
 export const LENSES = [
   {
     mm: 8,
@@ -49,10 +49,10 @@ export const LENSES = [
     barrelStyle: 'fisheye',
     barrelLen: 0.30,
     barrelRadius: 0.45,
-    fanRadiusPt: 88.97,
+    fanRadiusPt: 84.64,
     fanHalfAngleDeg: 90.0,
-    topLabelPt: [-3126.3, 174.2],
-    botLabelPt: [-3122.2, 382.3],
+    topLabelPt: [-3119.24, 201.63],
+    botLabelPt: [-3117.65, 397.06],
     label: '8mm · Olho de Peixe Circular (180°)',
     shortDesc: 'Projeção esférica circular de 180° no sensor: curva linhas retas e abrange os 3 planos inteiros.'
   },
@@ -67,10 +67,10 @@ export const LENSES = [
     barrelStyle: 'prime',
     barrelLen: 0.44,
     barrelRadius: 0.40,
-    fanRadiusPt: 117.21,
+    fanRadiusPt: 111.18,
     fanHalfAngleDeg: 50.5,
-    topLabelPt: [-3039.1, 174.2],
-    botLabelPt: [-3055.4, 382.3],
+    topLabelPt: [-3041.58, 201.63],
+    botLabelPt: [-3058.83, 397.06],
     label: '24mm · Grande Angular (80°)',
     shortDesc: 'Quadro retangular amplo: evidencia o primeiro plano e afasta visualmente o fundo.'
   },
@@ -85,10 +85,10 @@ export const LENSES = [
     barrelStyle: 'prime',
     barrelLen: 0.50,
     barrelRadius: 0.39,
-    fanRadiusPt: 175.80,
+    fanRadiusPt: 166.12,
     fanHalfAngleDeg: 26.35,
-    topLabelPt: [-2968.3, 174.2],
-    botLabelPt: [-2980.5, 382.3],
+    topLabelPt: [-2975.07, 201.63],
+    botLabelPt: [-2988.45, 397.06],
     label: '35mm · Plano Geral / Rua (50°)',
     shortDesc: 'Equilibra o sujeito em plano médio mantendo bastante informação do ambiente.'
   },
@@ -103,10 +103,10 @@ export const LENSES = [
     barrelStyle: 'prime',
     barrelLen: 0.54,
     barrelRadius: 0.40,
-    fanRadiusPt: 234.42,
+    fanRadiusPt: 221.19,
     fanHalfAngleDeg: 19.50,
-    topLabelPt: [-2898.2, 174.2],
-    botLabelPt: [-2922.5, 382.3],
+    topLabelPt: [-2909.23, 201.63],
+    botLabelPt: [-2933.95, 397.06],
     label: '50mm · Normal (37,5°)',
     shortDesc: 'Campo e proporções próximos à visão natural humana, sem distorção geométrica.'
   },
@@ -121,10 +121,10 @@ export const LENSES = [
     barrelStyle: 'macro-tele',
     barrelLen: 0.90,
     barrelRadius: 0.45,
-    fanRadiusPt: 293.02,
+    fanRadiusPt: 276.25,
     fanHalfAngleDeg: 12.88,
-    topLabelPt: [-2845.0, 174.2],
-    botLabelPt: [-2867.9, 382.3],
+    topLabelPt: [-2859.24, 201.63],
+    botLabelPt: [-2882.66, 397.06],
     label: '135mm · Tele / Macro (25°)',
     shortDesc: 'Salto forte de aproximação: comprime os planos e derrete o fundo em bokeh.'
   },
@@ -139,10 +139,10 @@ export const LENSES = [
     barrelStyle: 'gmaster-tele',
     barrelLen: 1.32,
     barrelRadius: 0.48,
-    fanRadiusPt: 317.84,
+    fanRadiusPt: 299.58,
     fanHalfAngleDeg: 7.11,
-    topLabelPt: [-2807.5, 174.2],
-    botLabelPt: [-2815.7, 382.3],
+    topLabelPt: [-2823.95, 201.63],
+    botLabelPt: [-2833.59, 397.06],
     label: '200mm · Teleobjetiva (14°)',
     shortDesc: 'Zoom intenso de longa distância: isola o sujeito central com fundo comprimido.'
   },
@@ -157,10 +157,10 @@ export const LENSES = [
     barrelStyle: 'gmaster-super',
     barrelLen: 1.76,
     barrelRadius: 0.54,
-    fanRadiusPt: 348.21,
+    fanRadiusPt: 328.23,
     fanHalfAngleDeg: 3.70,
-    topLabelPt: [-2787.8, 174.2],
-    botLabelPt: [-2764.2, 382.3],
+    topLabelPt: [-2805.49, 201.63],
+    botLabelPt: [-2785.21, 397.06],
     label: '400mm · Super Teleobjetiva (6°)',
     shortDesc: 'Magnificação extrema (6°): preenche o visor com detalhes invisíveis a olho nu.'
   }
@@ -255,14 +255,49 @@ export function evaluateFocalSpec(rawMm) {
   };
 }
 
-export const APERTURES = [1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11, 16, 22, 32].map((f, idx, arr) => {
-  const u = 0.5225 + (idx / (arr.length - 1)) * (0.7582 - 0.5225);
+// Exact curved arc coordinates ABOVE the Sony α6700 (uuid 110457..110394: f/1.4 right -> f/16 left)
+const APERTURE_ARC_PTS = [
+  [-2327.8, -233.7], // f/1.4 (uuid 110457)
+  [-2360.3, -259.0], // f/2.0 (uuid 110448)
+  [-2397.0, -277.8], // f/2.8 (uuid 110439)
+  [-2436.5, -289.4], // f/4.0 (uuid 110430)
+  [-2477.6, -293.2], // f/5.6 (uuid 110421)
+  [-2518.6, -289.4], // f/8.0 (uuid 110412)
+  [-2558.2, -277.9], // f/11  (uuid 110403)
+  [-2594.9, -259.1], // f/16  (uuid 110394)
+  [-2594.9, -259.1], // f/22  (extreme closed on lens barrel scale)
+  [-2594.9, -259.1]  // f/32  (extreme closed on lens barrel scale)
+];
+
+export const APERTURES = [1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11, 16, 22, 32].map((f, idx) => {
+  const arcPt = APERTURE_ARC_PTS[idx];
   return {
     f,
     label: `f/${f}`,
-    hotspotUV: [u, 0.9039]
+    arcPt,
+    hasArcIcon: idx <= 7,
+    hotspotUV: ptToUV(arcPt[0], arcPt[1])
   };
 });
+
+// Exact curved Shutter arc TO THE RIGHT of the Sony α6700 (uuid 110562 bottom sharp -> 110511 top blurred)
+const SHUTTER_ARC_ANCHORS = [
+  [-2229.8, 57.5],   // bottom runner (frozen fast action: 1/4000..1/1000)
+  [-2207.9, 5.7],    // 3rd runner (crisp action: 1/500..1/250)
+  [-2199.7, -54.0],  // 2nd runner (motion lines: 1/125..1/30)
+  [-2200.1, -117.2]  // top runner (ghosted motion blur: 1/8..1/2)
+];
+
+function samplePolylinePt(pts, t) {
+  const clamped = Math.max(0, Math.min(1, t));
+  const scaled = clamped * (pts.length - 1);
+  const i = Math.min(pts.length - 2, Math.floor(scaled));
+  const f = scaled - i;
+  return [
+    pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f,
+    pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f
+  ];
+}
 
 export const SHUTTERS = [
   { label: '1/4000', seconds: 1 / 4000, blur: 0.00 },
@@ -276,24 +311,39 @@ export const SHUTTERS = [
   { label: '1/8',    seconds: 1 / 8,    blur: 0.88 },
   { label: '1/2',    seconds: 1 / 2,    blur: 1.00 }
 ].map((s, idx, arr) => {
-  const u = 0.5225 + (idx / (arr.length - 1)) * (0.7582 - 0.5225);
+  const arcPt = samplePolylinePt(SHUTTER_ARC_ANCHORS, idx / (arr.length - 1));
   return {
     ...s,
-    hotspotUV: [u, 0.8653]
+    arcPt,
+    hotspotUV: ptToUV(arcPt[0], arcPt[1])
   };
 });
 
+// Exact curved ISO arc BELOW the Sony α6700 (uuid 110389..110390: 100 moon -> 3200 sun, + high gain at sun)
+const ISO_ARC_PTS = [
+  [-2662.3, 106.5], // ISO 100  (uuid 110389)
+  [-2607.0, 149.5], // ISO 200  (uuid 110388)
+  [-2542.1, 175.9], // ISO 400  (uuid 110387)
+  [-2472.4, 183.9], // ISO 800  (uuid 110386)
+  [-2403.2, 173.1], // ISO 1600 (uuid 110385)
+  [-2339.4, 144.0], // ISO 3200 (uuid 110390)
+  [-2336.5, 128.5], // ISO 6400 (sun side high gain)
+  [-2335.2, 119.5], // ISO 12800
+  [-2334.6, 113.1]  // ISO 25600 (sun icon uuid 128672)
+];
+
 export const ISOS = [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600].map((iso, idx, arr) => {
-  const u = 0.5225 + (idx / (arr.length - 1)) * (0.7582 - 0.5225);
+  const arcPt = ISO_ARC_PTS[idx];
   return {
     iso,
     label: `ISO ${iso}`,
     noise: Math.pow(idx / (arr.length - 1), 2.1),
-    hotspotUV: [u, 0.8267]
+    arcPt,
+    hotspotUV: ptToUV(arcPt[0], arcPt[1])
   };
 });
 
-// Exact Illustrator bounds for all 7 nested Sensor Format rectangles & text labels (uuid 1234)
+// Exact finalized Illustrator bounds for all 7 nested Sensor Format rectangles & text labels (uuid 3000)
 // Enriched with real physical dimensions (mm), surface area (mm²), 35mm crop factor, noise gain & DoF factor
 export const SENSOR_FORMATS = [
   {
@@ -326,8 +376,8 @@ export const SENSOR_FORMATS = [
     noiseMultiplier: 0.50,
     dofSensorFactor: 1.94,
     dimLabel: '43,8 × 32,9 mm',
-    rectBoundsPt: [-2990.97, -78.27, -2896.43, 16.27],
-    labelBoundsPt: [-2990.47, -86.29, -2944.24, -79.69],
+    rectBoundsPt: [-2557.76, 257.43, -2413.37, 401.81],
+    labelBoundsPt: [-2556.99, 245.19, -2486.38, 255.27],
     desc: 'Médio Formato (0.79×): captura máxima luz, baixíssimo ruído e bokeh muito raso.'
   },
   {
@@ -343,8 +393,8 @@ export const SENSOR_FORMATS = [
     noiseMultiplier: 0.68,
     dofSensorFactor: 1.53,
     dimLabel: '36,0 × 24,0 mm',
-    rectBoundsPt: [-2995.22, -65.52, -2892.18, 3.51],
-    labelBoundsPt: [-2983.24, -72.00, -2954.32, -65.40],
+    rectBoundsPt: [-2564.25, 276.91, -2406.88, 382.33],
+    labelBoundsPt: [-2545.95, 267.01, -2501.79, 277.09],
     desc: 'Referência 35mm (1.0×): campo amplo sem corte e ótimo controle de ruído.'
   },
   {
@@ -360,8 +410,8 @@ export const SENSOR_FORMATS = [
     noiseMultiplier: 0.86,
     dofSensorFactor: 1.19,
     dimLabel: '27,9 × 18,6 mm',
-    rectBoundsPt: [-2983.74, -57.86, -2903.66, -4.14],
-    labelBoundsPt: [-2884.04, -62.04, -2868.20, -55.99],
+    rectBoundsPt: [-2546.72, 288.60, -2424.41, 370.64],
+    labelBoundsPt: [-2394.45, 282.22, -2370.26, 291.46],
     desc: 'Corte de 1.29× em relação ao Full Frame com área intermediária.'
   },
   {
@@ -378,8 +428,8 @@ export const SENSOR_FORMATS = [
     dofSensorFactor: 1.00,
     dimLabel: '23,5 × 15,6 mm',
     isNative: true,
-    rectBoundsPt: [-2977.65, -53.61, -2909.75, -8.39],
-    labelBoundsPt: [-3015.32, -57.90, -2998.76, -51.85],
+    rectBoundsPt: [-2537.41, 295.09, -2433.72, 364.15],
+    labelBoundsPt: [-2594.94, 288.55, -2569.66, 297.79],
     desc: 'Sensor CMOS Exmor R nativo da A6700 (corte 1.53×, equilíbrio ideal).'
   },
   {
@@ -395,8 +445,8 @@ export const SENSOR_FORMATS = [
     noiseMultiplier: 1.32,
     dofSensorFactor: 0.76,
     dimLabel: '17,3 × 13,0 mm',
-    rectBoundsPt: [-2968.72, -49.93, -2918.68, -12.08],
-    labelBoundsPt: [-2884.04, -54.21, -2872.88, -48.16],
+    rectBoundsPt: [-2523.77, 300.72, -2447.36, 358.52],
+    labelBoundsPt: [-2394.45, 295.46, -2377.41, 304.70],
     desc: 'Corte 2.0× (proporção 4:3): metade da diagonal Full Frame, maior alcance.'
   },
   {
@@ -412,8 +462,8 @@ export const SENSOR_FORMATS = [
     noiseMultiplier: 1.80,
     dofSensorFactor: 0.56,
     dimLabel: '13,2 × 8,8 mm',
-    rectBoundsPt: [-2962.34, -43.69, -2925.06, -18.31],
-    labelBoundsPt: [-2884.04, -47.98, -2878.33, -41.93],
+    rectBoundsPt: [-2514.03, 310.24, -2457.10, 349.00],
+    labelBoundsPt: [-2394.45, 308.70, -2385.73, 317.94],
     desc: 'Corte 2.73×: aproveita o centro da lente, com mais ruído e profundidade.'
   },
   {
@@ -429,8 +479,8 @@ export const SENSOR_FORMATS = [
     noiseMultiplier: 2.75,
     dofSensorFactor: 0.22,
     dimLabel: '4,5 × 3,4 mm',
-    rectBoundsPt: [-2950.63, -36.35, -2936.77, -25.66],
-    labelBoundsPt: [-3014.49, -38.88, -2998.76, -32.82],
+    rectBoundsPt: [-2496.15, 321.45, -2474.97, 337.79],
+    labelBoundsPt: [-2593.68, 317.60, -2569.66, 326.84],
     desc: 'Sensor diminuto (~7.62×): quase tudo em foco, exige muito mais ganho no escuro.'
   }
 ];
@@ -461,13 +511,15 @@ export function evaluateShotDiagnosis({ evStops, autoEV, shutterSeconds, iso, se
   return `Clique equilibrado no sensor ${fmtName}! Boa nitidez e alcance dinâmico.`;
 }
 
-export const EXPOSURE_TRIANGLE_BOUNDS_PT = [-2375.08, 286.73, -2292.39, 360.40];
+// Finalized Exposure Triangle geometry (uuid 3491 inside 112159, left-center column)
+export const EXPOSURE_TRIANGLE_BOUNDS_PT = [-3048.27, -6.47, -2894.76, 129.72];
 export const EXPOSURE_TRIANGLE_CENTER_UV = ptToUV(
   (EXPOSURE_TRIANGLE_BOUNDS_PT[0] + EXPOSURE_TRIANGLE_BOUNDS_PT[2]) * 0.5,
   (EXPOSURE_TRIANGLE_BOUNDS_PT[1] + EXPOSURE_TRIANGLE_BOUNDS_PT[3]) * 0.5
 );
 
-export const CAMERA_HERO_UV = [0.685, 0.365];
+// Exact CMOS sensor center inside the printed Sony α6700 E-mount bayonet
+export const CAMERA_HERO_UV = [0.7597, 0.3990];
 
 export const PRESETS = [
   {

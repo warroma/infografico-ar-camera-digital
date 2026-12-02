@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Space+Grotesk:wght@400;500;600;700&display=swap"
     />
     <link rel="stylesheet" href="./src/styles/main.css" />
   </head>
@@ -22,7 +22,7 @@
       <canvas id="webgl-canvas" aria-label="Cena 3D interativa da câmera Sony α6700 e do infográfico Luz, Câmera, Ação"></canvas>
     </main>
 
-    <!-- Minimalist Optical Viewfinder Framing, Rule-of-Thirds & Horizon Level -->
+    <!-- Optical Viewfinder Framing, Rule-of-Thirds, Reticle & Electronic Horizon Level -->
     <div class="vf-hud-overlay" id="vf-hud-overlay" aria-hidden="true">
       <div class="vf-thirds-grid" id="vf-thirds-grid"></div>
       <div class="vf-center-crosshair"></div>
@@ -30,6 +30,7 @@
         <span class="vf-level-tick vf-level-tick-l"></span>
         <span class="vf-level-bar" id="vf-level-bar"></span>
         <span class="vf-level-tick vf-level-tick-r"></span>
+        <span class="vf-level-deg" id="vf-level-deg">0°</span>
       </div>
       <span class="vf-corner vf-tl"></span>
       <span class="vf-corner vf-tr"></span>
@@ -37,39 +38,48 @@
       <span class="vf-corner vf-br"></span>
     </div>
 
-    <!-- Monochrome Optical Aiming Reticle while MindAR locates the printed infographic -->
+    <!-- Camera Interface Tracking Reticle while MindAR locates the printed infographic -->
     <div class="ar-scan-reticle" id="ar-scan-reticle" hidden>
       <div class="af-frame" aria-hidden="true">
         <span class="af-c af-tl"></span>
         <span class="af-c af-tr"></span>
         <span class="af-c af-bl"></span>
         <span class="af-c af-br"></span>
+        <span class="af-crosshair"></span>
         <span class="af-scan-line"></span>
       </div>
       <span class="reticle-hint" id="reticle-hint">ENQUADRE O INFOGRÁFICO IMPRESSO</span>
     </div>
 
-    <!-- Editorial Pre-Permission Camera Onboarding Gate (Production Direct-AR entry) -->
+    <!-- Cinema Pro Pre-Permission Camera Onboarding Slate (Production Direct-AR entry) -->
     <section class="ar-launch-gate" id="ar-launch-gate" aria-label="Permissão de Câmera e Início AR" hidden>
       <div class="gate-card">
+        <span class="gate-bracket gb-tl" aria-hidden="true"></span>
+        <span class="gate-bracket gb-tr" aria-hidden="true"></span>
+        <span class="gate-bracket gb-bl" aria-hidden="true"></span>
+        <span class="gate-bracket gb-br" aria-hidden="true"></span>
+
         <div class="gate-slate-head">
-          <span class="eyebrow">SONY α6700 · E-MOUNT · WEBAR</span>
-          <span class="gate-rec-chip">STBY</span>
+          <div class="gate-slate-left">
+            <span class="cam-pill-badge">A-CAM</span>
+            <span class="eyebrow">SONY α6700 · E-MOUNT · 3:2</span>
+          </div>
+          <span class="gate-rec-chip"><span class="live-dot" aria-hidden="true"></span>STBY</span>
         </div>
 
         <h2 class="gate-title">Luz, Câmera, Ação</h2>
         <p class="gate-desc">
-          Aponte para o cartaz impresso — na mesa ou na parede — para revelar a Sony α6700 em escala real, alternar objetivas, testar abertura e inspecionar o sensor CMOS.
+          Aponte para o infográfico impresso — na mesa ou na parede — para revelar a Sony α6700 em escala real, alternar objetivas, ajustar o triângulo de exposição e inspecionar o sensor CMOS.
         </p>
 
         <div class="gate-permission-note">
-          <svg class="gate-cam-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <svg class="gate-cam-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
             <circle cx="12" cy="13" r="4" />
           </svg>
           <div>
-            <strong>Acesso necessário à câmera traseira</strong>
-            <span>O processamento óptico roda localmente no navegador para rastrear o infográfico. Nenhuma imagem é gravada ou enviada.</span>
+            <strong>Permissão da câmera traseira necessária</strong>
+            <span>O rastreamento óptico roda 100% localmente no navegador. Nenhuma imagem é gravada ou transmitida.</span>
           </div>
         </div>
 
@@ -80,13 +90,13 @@
             Permitir Câmera e Iniciar AR
           </button>
           <button type="button" class="gate-secondary-btn" id="btn-gate-guide">
-            Manual da Experiência
+            Manual &amp; Referência
           </button>
         </div>
       </div>
     </section>
 
-    <!-- Ultra-Clean Airy Camera Top Bar (<12% viewport height) -->
+    <!-- Single-Row Camera Interface Top Bar (<10% viewport height) -->
     <header class="top-bar" id="top-bar">
       <div class="top-bar-left">
         <div class="env-switch" id="env-switch" role="group" aria-label="Modo de visualização">
@@ -103,8 +113,10 @@
           <canvas id="hud-histogram" width="54" height="20"></canvas>
         </div>
 
+        <span class="top-spec-pill" id="top-spec-pill" aria-hidden="true">APS-C · EQ 207MM</span>
+
         <div class="brand-inline">
-          <span class="eyebrow">Sony α6700 · WebAR</span>
+          <span class="eyebrow">A-CAM · SONY α6700 · E-MOUNT</span>
           <h1 class="app-title">Luz, Câmera, Ação</h1>
         </div>
       </div>
@@ -117,7 +129,11 @@
           aria-pressed="false"
           title="Traz a Sony α6700 e seu LCD articulado para inspeção"
         >
-          Visor
+          <svg class="pill-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+            <circle cx="12" cy="12" r="2.2" />
+          </svg>
+          <span id="label-bring-visor">Visor</span>
         </button>
 
         <button
@@ -127,7 +143,11 @@
           aria-pressed="false"
           title="Desmonta a objetiva E-mount e revela o sensor CMOS"
         >
-          Sensor
+          <svg class="pill-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="5" y="7" width="14" height="10" rx="1" />
+            <rect x="9" y="10" width="6" height="4" />
+          </svg>
+          <span>Sensor</span>
         </button>
 
         <button
@@ -135,12 +155,14 @@
           class="icon-btn"
           id="btn-options-menu"
           popovertarget="camera-options-popover"
+          aria-haspopup="menu"
+          aria-expanded="false"
           aria-label="Menu de opções da câmera"
-          title="Menu"
+          title="Configurações"
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true">
-            <line x1="4" y1="8" x2="20" y2="8" />
-            <line x1="4" y1="16" x2="20" y2="16" />
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12" />
           </svg>
         </button>
       </div>
@@ -281,12 +303,13 @@
               <div class="ev-meter-group">
                 <span class="tel-pill tel-ev" id="drawer-ev-pill">MM +0.0 EV</span>
                 <div class="ev-meter-bar" id="ev-meter-bar" aria-hidden="true">
-                  <span>-3</span>
                   <div class="ev-meter-track">
-                    <span class="ev-meter-center"></span>
                     <span class="ev-meter-pin" id="ev-meter-pin"></span>
+                    <span class="ev-meter-center"></span>
                   </div>
-                  <span>+3</span>
+                  <div class="ev-meter-nums">
+                    <span>-3</span><span>-2</span><span>-1</span><span>0</span><span>+1</span><span>+2</span><span>+3</span>
+                  </div>
                 </div>
               </div>
               <div class="exposure-quick-btns">
@@ -354,8 +377,8 @@
                 <text x="5" y="136" text-anchor="start" fill="#d4d4d8" font-size="9" font-weight="600">ISO</text>
 
                 <g id="tri-puck-group" transform="translate(80, 86)">
-                  <circle r="10" fill="rgba(244,244,242,0.12)" />
-                  <circle id="tri-puck-circle" r="5.5" fill="#f4f4f2" stroke="#09090a" stroke-width="1.5" />
+                  <circle r="10.5" fill="rgba(229,43,43,0.16)" stroke="#e52b2b" stroke-width="1.2" />
+                  <circle id="tri-puck-circle" r="4.8" fill="#f4f4f2" stroke="#050506" stroke-width="1.4" />
                 </g>
               </svg>
 

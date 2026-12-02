@@ -156,8 +156,11 @@ const arVideo = document.getElementById('ar-video');
 const statusBanner = document.getElementById('status-banner');
 const bottomDeck = document.getElementById('bottom-deck');
 
+const vfHudOverlay = document.getElementById('vf-hud-overlay');
 const vfThirdsGrid = document.getElementById('vf-thirds-grid');
 const vfLevelBar = document.getElementById('vf-level-bar');
+const vfLevelDeg = document.getElementById('vf-level-deg');
+const topSpecPill = document.getElementById('top-spec-pill');
 
 const arLaunchGate = document.getElementById('ar-launch-gate');
 const gatePermissionError = document.getElementById('gate-permission-error');
@@ -208,6 +211,7 @@ const triReadoutEv = document.getElementById('tri-readout-ev');
 const btnTriReset = document.getElementById('btn-tri-reset');
 
 const btnBringVisor = document.getElementById('btn-bring-visor');
+const labelBringVisor = document.getElementById('label-bring-visor');
 const btnInspectSensor = document.getElementById('btn-inspect-sensor');
 const btnSceneInspectSensor = document.getElementById('btn-scene-inspect-sensor');
 const visorQuickBar = document.getElementById('visor-quick-bar');
@@ -480,8 +484,8 @@ function glideViewerCameraTo(pos, target) {
 function getSimCameraPose() {
   const isPortrait = camera.aspect < 0.85;
   return isPortrait
-    ? { fov: 48, pos: new THREE.Vector3(2.6, 5.9, 10.2), target: new THREE.Vector3(1.68, 0.80, -0.22) }
-    : { fov: 42, pos: new THREE.Vector3(2.1, 4.1, 5.9), target: new THREE.Vector3(1.1, 0.95, -0.35) };
+    ? { fov: 48, pos: new THREE.Vector3(2.95, 6.25, 10.8), target: new THREE.Vector3(2.08, 0.80, -0.15) }
+    : { fov: 42, pos: new THREE.Vector3(2.2, 4.15, 6.0), target: new THREE.Vector3(1.25, 0.95, -0.30) };
 }
 
 const initialPose = getSimCameraPose();
@@ -498,6 +502,9 @@ function handleDeviceOrientation(e) {
   const clamped = Math.max(-28, Math.min(28, roll));
   vfLevelBar.style.transform = `rotate(${clamped.toFixed(1)}deg)`;
   vfLevelBar.classList.toggle('is-level', Math.abs(clamped) <= 2.2);
+  if (vfLevelDeg) {
+    vfLevelDeg.textContent = `${Math.round(clamped)}°`;
+  }
 }
 
 async function enableGyroLevel() {
@@ -556,17 +563,19 @@ const arTracker = new MindARTracker({
     appState.arTargetLocked = true;
     pendingArEmergence = true;
     arCamState.textContent = 'LOCK';
-    arCamDot.style.background = '#ffffff';
+    arCamDot.style.background = '#e52b2b';
+    arCamBadge.classList.add('is-locked');
+    vfHudOverlay.classList.add('is-ar-locked');
 
     if (arLockReticleTimer) clearTimeout(arLockReticleTimer);
     arScanReticle.classList.add('is-locked');
-    reticleHint.textContent = 'ALVO IDENTIFICADO';
+    reticleHint.textContent = '● TRACKING ACTIVE';
     arLockReticleTimer = setTimeout(() => {
       if (appState.arTargetLocked) {
         arScanReticle.setAttribute('hidden', '');
         arScanReticle.classList.remove('is-locked');
       }
-    }, 240);
+    }, 320);
 
     hapticTick(18);
     playMechanicalTick();
@@ -579,7 +588,7 @@ const arTracker = new MindARTracker({
 
     sonyCamera.root.scale.setScalar(0.001);
     syncArVisibilityState();
-    showToast('Cartaz reconhecido — toque na α6700 para o visor ou fora para retornar.');
+    showToast('Cartaz reconhecido — toque nos arcos ao redor da câmera ou na α6700.');
   },
   onTargetLost: () => {
     appState.arTargetLocked = false;
@@ -587,6 +596,8 @@ const arTracker = new MindARTracker({
     if (arLockReticleTimer) clearTimeout(arLockReticleTimer);
     arCamState.textContent = 'SCAN';
     arCamDot.style.background = '#8e8e93';
+    arCamBadge.classList.remove('is-locked');
+    vfHudOverlay.classList.remove('is-ar-locked');
     arAnchorGroup.visible = false;
     workbench.setVisible(false);
 
@@ -712,12 +723,14 @@ function computeBroughtToViewerTransform(outPos, outQuat, outScale) {
   _camForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
   _camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
 
+  const drawerOpen = !deckControlsBody.hidden;
+
   if (appState.sensorInspectActive) {
     const distForHeight = ((1.10 * userScaleFactor) / 0.44) / (2 * tanHalf);
     const distForWidth = ((1.82 * userScaleFactor) / 0.86) / (2 * tanHalf * Math.max(0.35, camera.aspect));
     const dist = Math.max(1.85, Math.max(distForHeight, distForWidth));
 
-    const upShift = 0.05 * (2 * dist * tanHalf);
+    const upShift = (drawerOpen ? 0.14 : 0.055) * (2 * dist * tanHalf);
     _desiredTargetWorld
       .copy(camera.position)
       .addScaledVector(_camForward, dist)
@@ -739,7 +752,7 @@ function computeBroughtToViewerTransform(outPos, outQuat, outScale) {
   const distForWidth = ((1.48 * userScaleFactor) / 0.88) / (2 * tanHalf * Math.max(0.35, camera.aspect));
   const dist = Math.max(1.8, Math.max(distForHeight, distForWidth));
 
-  const upShift = 0.055 * (2 * dist * tanHalf);
+  const upShift = (drawerOpen ? 0.145 : 0.055) * (2 * dist * tanHalf);
   _desiredTargetWorld
     .copy(camera.position)
     .addScaledVector(_camForward, dist)
@@ -824,19 +837,27 @@ function closeOptionsPopover() {
   }
 }
 
+optionsPopover.addEventListener('toggle', (e) => {
+  const isOpen = e.newState === 'open';
+  btnOptionsMenu.setAttribute('aria-expanded', String(isOpen));
+});
+
 if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
   btnOptionsMenu.addEventListener('click', (e) => {
     e.stopPropagation();
-    optionsPopover.classList.toggle(':popover-open');
+    const isOpen = optionsPopover.classList.toggle(':popover-open');
+    btnOptionsMenu.setAttribute('aria-expanded', String(isOpen));
   });
   document.addEventListener('click', (e) => {
     if (!optionsPopover.classList.contains(':popover-open')) return;
     if (optionsPopover.contains(e.target) || btnOptionsMenu.contains(e.target)) return;
     optionsPopover.classList.remove(':popover-open');
+    btnOptionsMenu.setAttribute('aria-expanded', 'false');
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && optionsPopover.classList.contains(':popover-open')) {
       optionsPopover.classList.remove(':popover-open');
+      btnOptionsMenu.setAttribute('aria-expanded', 'false');
     }
   });
 }
@@ -983,7 +1004,9 @@ const SHORT_PRESET_NAMES = ['Macro', 'Médio', 'Paisagem'];
 function syncFocusControlsUI() {
   const isAnyFocus = appState.bringVisorToUser || appState.sensorInspectActive;
   btnBringVisor.setAttribute('aria-pressed', String(appState.bringVisorToUser));
-  btnBringVisor.textContent = appState.bringVisorToUser ? 'Retornar' : 'Visor';
+  if (labelBringVisor) {
+    labelBringVisor.textContent = appState.bringVisorToUser ? 'Retornar' : 'Visor';
+  }
 
   btnInspectSensor.setAttribute('aria-pressed', String(appState.sensorInspectActive));
   btnQuickSensor.setAttribute('aria-pressed', String(appState.sensorInspectActive));
@@ -1075,6 +1098,9 @@ function refreshAllUI() {
 
   descFormat.textContent = formatGuide.desc;
   sensorMetaBadge.textContent = `${formatGuide.dimLabel} · ${formatGuide.cropFactor.toFixed(2)}× · Eq. ${eqMm}mm`;
+  if (topSpecPill) {
+    topSpecPill.textContent = `${formatGuide.shortLabel.toUpperCase()} · EQ ${eqMm}MM`;
+  }
 
   document.querySelectorAll('[data-sensor-mode]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.sensorMode === appState.sensorCropMode);
@@ -1094,14 +1120,13 @@ function refreshAllUI() {
   triReadoutEv.classList.remove('is-warn', 'is-under');
 
   const meterVal = appState.autoEV ? 0 : Math.max(-3, Math.min(3, evStops));
-  const pinPercent = Math.max(6, Math.min(94, 50 + (meterVal / 3) * 44));
+  const pinPercent = Math.max(2, Math.min(98, 50 + (meterVal / 3) * 48));
   evMeterPin.style.left = `${pinPercent.toFixed(1)}%`;
 
   if (appState.autoEV) {
     telEv.textContent = 'AUTO';
     drawerEvPill.textContent = 'AUTO-EV (±0.0)';
     triReadoutEv.textContent = 'AUTO-EV';
-    evMeterPin.style.background = '#f4f4f2';
   } else {
     const sign = evStops >= 0 ? '+' : '';
     const shortEv = `${sign}${evStops.toFixed(1)}`;
@@ -1114,14 +1139,10 @@ function refreshAllUI() {
       telEv.classList.add('is-warn');
       drawerEvPill.classList.add('is-warn');
       triReadoutEv.classList.add('is-warn');
-      evMeterPin.style.background = '#ffffff';
     } else if (evStops < -1.5) {
       telEv.classList.add('is-under');
       drawerEvPill.classList.add('is-under');
       triReadoutEv.classList.add('is-under');
-      evMeterPin.style.background = '#8e8e93';
-    } else {
-      evMeterPin.style.background = '#f4f4f2';
     }
   }
 
@@ -1434,10 +1455,12 @@ async function setEnvMode(mode) {
     arTracker.stop();
     appState.arTargetLocked = false;
     pendingArEmergence = false;
+    arCamBadge.classList.remove('is-locked');
+    vfHudOverlay.classList.remove('is-ar-locked');
     arScanReticle.setAttribute('hidden', '');
     arScanReticle.classList.remove('is-locked');
     applyEnvironmentLayout(true);
-    showToast('Modo 3D: toque na câmera para o visor ou em Sensor para desmontar.');
+    showToast('Modo 3D: toque nos arcos ao redor da câmera, na α6700 ou em Sensor.');
     return { ok: true };
   }
 
@@ -1493,10 +1516,54 @@ btnGateGuide.addEventListener('click', () => {
   arInfoDialog.showModal();
 });
 
-// --- 12. Native Dialog + Light-Dismiss Fallback ---
+// --- 12. Native Dialog + Top-Layer Exit & Light-Dismiss Fallback ---
+let supportsDisplayTransition;
+function canTransitionDisplay() {
+  if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+  if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
+    return false;
+  }
+  const probe = document.createElement('div');
+  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+  document.body.appendChild(probe);
+  getComputedStyle(probe).display;
+  probe.style.display = 'none';
+  supportsDisplayTransition = getComputedStyle(probe).display === 'block';
+  probe.remove();
+  return supportsDisplayTransition;
+}
+
+function supportsTopLayerExit() {
+  return Boolean(window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
+}
+
+async function closeDialogSmoothly(dialogEl) {
+  if (!dialogEl.open) return;
+  if (!supportsTopLayerExit()) {
+    dialogEl.setAttribute('data-closing', '');
+    const anims = dialogEl.getAnimations({ subtree: true });
+    if (anims.length > 0) {
+      await Promise.race([
+        Promise.allSettled(anims.map((a) => a.finished)),
+        new Promise((r) => setTimeout(r, 400))
+      ]);
+    }
+    if (!dialogEl.hasAttribute('data-closing')) return;
+    dialogEl.removeAttribute('data-closing');
+  }
+  dialogEl.close();
+}
+
 btnArGuide.addEventListener('click', () => {
   closeOptionsPopover();
   arInfoDialog.showModal();
+});
+
+arInfoDialog.addEventListener('cancel', (event) => {
+  if (!supportsTopLayerExit()) {
+    event.preventDefault();
+    closeDialogSmoothly(arInfoDialog);
+  }
 });
 
 if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -1510,17 +1577,19 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
       event.clientX <= rect.left + rect.width
     );
     if (isDialogContent) return;
-    arInfoDialog.close();
+    closeDialogSmoothly(arInfoDialog);
   });
 }
 
-// --- 13. Direct Camera Gestures, Infographic Hit-Test & Click-Outside Reset ---
+// --- 13. Direct Camera Gestures, Infographic Hit-Test (incl. Curved Arcs) & Click-Outside Reset ---
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 let downPos = { x: 0, y: 0 };
 let lastDragPos = { x: 0, y: 0 };
 let draggingBoardTriangle = false;
 let draggingLensAperture = false;
+let draggingArcType = null; // 'aperture' | 'shutter' | 'iso' | null
+let lastArcDragIdx = -1;
 let interactingWithSony = false;
 let didDragSony = false;
 
@@ -1614,6 +1683,11 @@ canvas.addEventListener('pointerdown', (e) => {
       draggingLensAperture = true;
       controls.enabled = false;
       executeSheetAction(hit);
+    } else if (hit && (hit.type === 'aperture' || hit.type === 'shutter' || hit.type === 'iso')) {
+      draggingArcType = hit.type;
+      lastArcDragIdx = hit.index;
+      controls.enabled = false;
+      executeSheetAction(hit);
     }
   }
 });
@@ -1673,6 +1747,15 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
 
+  if (draggingArcType && uv) {
+    const hit = workbench.resolveSheetHit(uv);
+    if (hit && hit.type === draggingArcType && hit.index !== lastArcDragIdx) {
+      lastArcDragIdx = hit.index;
+      executeSheetAction(hit);
+    }
+    return;
+  }
+
   if (hitsSonyCamera(e.clientX, e.clientY)) {
     canvas.style.cursor = 'pointer';
     return;
@@ -1709,9 +1792,11 @@ function endPointerInteraction(e) {
     return;
   }
 
-  if (draggingBoardTriangle || draggingLensAperture) {
+  if (draggingBoardTriangle || draggingLensAperture || draggingArcType) {
     draggingBoardTriangle = false;
     draggingLensAperture = false;
+    draggingArcType = null;
+    lastArcDragIdx = -1;
     controls.enabled = appState.envMode === 'sim' && !isAnyFocus;
     return;
   }
@@ -1745,6 +1830,8 @@ canvas.addEventListener('pointercancel', (e) => {
   interactingWithSony = false;
   draggingBoardTriangle = false;
   draggingLensAperture = false;
+  draggingArcType = null;
+  lastArcDragIdx = -1;
   if (appState.envMode === 'sim') {
     controls.enabled = !(appState.bringVisorToUser || appState.sensorInspectActive);
   }

@@ -130,18 +130,18 @@ export class InfographicWorkbench {
     this.sensorRectBorder.visible = false;
     this.group.add(this.sensorRectBorder);
 
-    // 3. Active Monochrome Hairline Markers for Aperture, Shutter & ISO
-    this.apertureMarker = this.makeIndicatorRing(0.068, 0.098, 0xf4f4f2);
-    this.shutterMarker = this.makeIndicatorRing(0.068, 0.098, 0xf4f4f2);
-    this.isoMarker = this.makeIndicatorRing(0.062, 0.092, 0xe4e4e7);
+    // 3. Active Optical Viewfinder Reticle Markers for the Curved Arcs around Sony α6700
+    this.apertureMarker = this.makeIndicatorRing(0.088, 0.114, 0xf4f4f2);
+    this.shutterMarker = this.makeIndicatorRing(0.084, 0.110, 0xf4f4f2);
+    this.isoMarker = this.makeIndicatorRing(0.068, 0.094, 0xe52b2b);
 
-    // Vertical sliding diaphragm indicator inside the Objetivas lens illustration
+    // Vertical sliding diaphragm indicator inside the Objetivas lens illustration (uuid 3213)
     this.lensDiaBar = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.42, 0.045),
+      new THREE.PlaneGeometry(0.32, 0.042),
       new THREE.MeshBasicMaterial({
-        color: 0xf4f4f2,
+        color: 0xe52b2b,
         transparent: true,
-        opacity: 0.90,
+        opacity: 0.92,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -152,22 +152,22 @@ export class InfographicWorkbench {
     this.lensDiaBar.rotation.x = -Math.PI * 0.5;
     this.group.add(this.lensDiaBar);
 
-    // 4. 3D Joystick Puck inside the Exposure Triangle
+    // 4. 3D Joystick Puck inside the finalized Exposure Triangle (uuid 3491)
     const [tLeft, tTop, tRight, tBot] = EXPOSURE_TRIANGLE_BOUNDS_PT;
     const tMidX = (tLeft + tRight) * 0.5;
     this.triVerticesPt = {
-      aperture: [tMidX, tTop + 4],        // Top vertex: Diafragma / Abertura
-      shutter:  [tRight - 4, tBot - 3],   // Bottom-right vertex: Obturador
-      iso:      [tLeft + 4, tBot - 3]     // Bottom-left vertex: ISO
+      aperture: [tMidX, tTop + 10],        // Top vertex: Diafragma / Abertura
+      shutter:  [tRight - 10, tBot - 8],   // Bottom-right vertex: Obturador
+      iso:      [tLeft + 10, tBot - 8]     // Bottom-left vertex: ISO
     };
 
     this.triPuck = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.068, 0.068, 0.025, 16),
+      new THREE.CylinderGeometry(0.064, 0.064, 0.024, 20),
       new THREE.MeshBasicMaterial({ color: 0xf4f4f2 })
     );
     this.group.add(this.triPuck);
 
-    this.triPuckHalo = this.makeIndicatorRing(0.08, 0.115, 0xd4d4d8);
+    this.triPuckHalo = this.makeIndicatorRing(0.086, 0.114, 0xe52b2b);
 
     // 5. Monochrome Optical Light Emergence Portal Rings anchored at printed E-mount
     this.emergencePulse = null;
@@ -318,14 +318,14 @@ export class InfographicWorkbench {
     // 2. Sensor Format box
     this.updateSensorRectHighlight(fmt);
 
-    // 3. Scales + vertical diaphragm bar on Objetivas lens barrel (xPt ~ -3215, yPt 218..346)
-    this.apertureMarker.position.copy(this.uvToLocal(ap.hotspotUV[0], ap.hotspotUV[1], 0.045));
-    this.shutterMarker.position.copy(this.uvToLocal(sh.hotspotUV[0], sh.hotspotUV[1], 0.045));
-    this.isoMarker.position.copy(this.uvToLocal(iso.hotspotUV[0], iso.hotspotUV[1], 0.045));
+    // 3. Curved Arcs around Sony α6700 + vertical diaphragm bar on Objetivas lens barrel (uuid 3213)
+    this.apertureMarker.position.copy(this.uvToLocal(ap.hotspotUV[0], ap.hotspotUV[1], 0.042));
+    this.shutterMarker.position.copy(this.uvToLocal(sh.hotspotUV[0], sh.hotspotUV[1], 0.042));
+    this.isoMarker.position.copy(this.uvToLocal(iso.hotspotUV[0], iso.hotspotUV[1], 0.042));
 
     const apFrac = state.apertureIdx / (APERTURES.length - 1);
-    const barYPt = 218 + apFrac * (346 - 218);
-    this.lensDiaBar.position.copy(this.ptToLocal(-3215, barYPt, 0.048));
+    const barYPt = 239.5 + apFrac * (352.3 - 239.5);
+    this.lensDiaBar.position.copy(this.ptToLocal(-3201.1, barYPt, 0.046));
 
     // 4. Exposure Triangle 3D Puck position from current normalized weights
     // Open aperture (idx 0 -> 1.0), Slow shutter (idx 9 -> 1.0), High ISO (idx 8 -> 1.0)
@@ -393,16 +393,16 @@ export class InfographicWorkbench {
       return { type: 'format', index: bestFmtIdx };
     }
 
-    // B2. Check Vertical Diaphragm Indicator on the Objetivas Lens Illustration (uuid 1444: xPt [-3278..-3162], yPt [190..380])
-    if (xPt >= -3280 && xPt <= -3160 && yPt >= 190 && yPt <= 380) {
-      const tNorm = Math.max(0, Math.min(1, (yPt - 218) / (346 - 218)));
+    // B2. Check Vertical Diaphragm Indicator on the Objetivas Lens Illustration (uuid 3213: xPt [-3268..-3145], yPt [205..390])
+    if (xPt >= -3268 && xPt <= -3145 && yPt >= 205 && yPt <= 390) {
+      const tNorm = Math.max(0, Math.min(1, (yPt - 239.5) / (352.3 - 239.5)));
       return { type: 'lensApertureBar', index: Math.round(tNorm * (APERTURES.length - 1)) };
     }
 
-    // C. Check Objetivas: Bottom mm labels, Top degree labels, AND all 7 Vector Fan Cones!
-    if (xPt >= -3150 && xPt <= -2740 && yPt >= 156 && yPt <= 398) {
-      // Bottom mm row (yPt ~ 376..388)
-      if (yPt >= 366 && yPt <= 398) {
+    // C. Check Objetivas: Bottom mm labels, Top degree labels, AND all 7 Vector Fan Cones (uuid 3035)
+    if (xPt >= -3145 && xPt <= -2758 && yPt >= 186 && yPt <= 414) {
+      // Bottom mm row (yPt ~ 391..403)
+      if (yPt >= 384 && yPt <= 414) {
         let closestIdx = 0;
         let minDx = Infinity;
         LENSES.forEach((l, idx) => {
@@ -411,8 +411,8 @@ export class InfographicWorkbench {
         });
         if (minDx < 28) return { type: 'lens', index: closestIdx };
       }
-      // Top FOV degree row (yPt ~ 168..180)
-      if (yPt >= 156 && yPt <= 186) {
+      // Top FOV degree row (yPt ~ 196..207)
+      if (yPt >= 186 && yPt <= 214) {
         let closestIdx = 0;
         let minDx = Infinity;
         LENSES.forEach((l, idx) => {
@@ -422,7 +422,7 @@ export class InfographicWorkbench {
         if (minDx < 24) return { type: 'lens', index: closestIdx };
       }
 
-      // Vector Fan Cones (origin -3131.01, 278.55)
+      // Vector Fan Cones (nodal origin -3129.87, 299.60)
       const dx = xPt - LENS_FAN_ORIGIN_PT[0];
       const dy = yPt - LENS_FAN_ORIGIN_PT[1];
       if (dx >= -4) {
@@ -430,14 +430,14 @@ export class InfographicWorkbench {
         const angDeg = Math.abs((Math.atan2(dy, Math.max(0.1, dx)) * 180) / Math.PI);
 
         // Test from outermost telephoto reach inward, then angular bands inside semicircle
-        if (rPt <= 356) {
-          if (rPt > 317.8 && angDeg <= 6.5) return { type: 'lens', index: 6 }; // 400mm
-          if (rPt > 293.0 && angDeg <= 10.5) return { type: 'lens', index: 5 }; // 200mm
-          if (rPt > 234.4 && angDeg <= 16.0) return { type: 'lens', index: 4 }; // 135mm
-          if (rPt > 175.8 && angDeg <= 22.5) return { type: 'lens', index: 3 }; // 50mm
-          if (rPt > 117.2 && angDeg <= 30.0) return { type: 'lens', index: 2 }; // 35mm
-          if (rPt > 89.0 && angDeg <= 54.0) return { type: 'lens', index: 1 };  // 24mm
-          if (rPt <= 92.0 && angDeg <= 92.0) {
+        if (rPt <= 338) {
+          if (rPt > 299.6 && angDeg <= 6.5) return { type: 'lens', index: 6 }; // 400mm
+          if (rPt > 276.3 && angDeg <= 10.5) return { type: 'lens', index: 5 }; // 200mm
+          if (rPt > 221.2 && angDeg <= 16.0) return { type: 'lens', index: 4 }; // 135mm
+          if (rPt > 166.1 && angDeg <= 22.5) return { type: 'lens', index: 3 }; // 50mm
+          if (rPt > 111.2 && angDeg <= 30.0) return { type: 'lens', index: 2 }; // 35mm
+          if (rPt > 84.6 && angDeg <= 54.0) return { type: 'lens', index: 1 };  // 24mm
+          if (rPt <= 88.0 && angDeg <= 92.0) {
             if (angDeg > 50.5) return { type: 'lens', index: 0 }; // 8mm semicircle ears
             if (angDeg > 26.4) return { type: 'lens', index: 1 }; // 24mm
             if (angDeg > 19.5) return { type: 'lens', index: 2 }; // 35mm
@@ -450,17 +450,55 @@ export class InfographicWorkbench {
       }
     }
 
-    // D. Check ISO Bar, Shutter Squares & Aperture Circles (xPt in [-2725, -2410])
-    if (xPt >= -2725 && xPt <= -2410) {
-      const tNorm = Math.max(0, Math.min(1, (xPt - (-2707.74)) / (-2427.09 - (-2707.74))));
-      if (yPt >= 278 && yPt <= 311) {
-        return { type: 'iso', index: Math.round(tNorm * (ISOS.length - 1)) };
+    // D. Curved Aperture Arc ABOVE Sony α6700 (f/16..f/1.4: uuid 110392..110455)
+    if (xPt >= -2630 && xPt <= -2300 && yPt >= -322 && yPt <= -195) {
+      let bestIdx = -1;
+      let bestDist = Infinity;
+      for (let idx = 0; idx < APERTURES.length; idx++) {
+        if (!APERTURES[idx].hasArcIcon) continue;
+        const [ax, ay] = APERTURES[idx].arcPt;
+        const d = Math.hypot(xPt - ax, yPt - ay);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = idx;
+        }
       }
-      if (yPt >= 312 && yPt <= 344) {
-        return { type: 'shutter', index: Math.round(tNorm * (SHUTTERS.length - 1)) };
+      if (bestIdx !== -1 && bestDist <= 30) {
+        return { type: 'aperture', index: bestIdx };
       }
-      if (yPt >= 345 && yPt <= 382) {
-        return { type: 'aperture', index: Math.round(tNorm * (APERTURES.length - 1)) };
+    }
+
+    // E. Curved Shutter Arc RIGHT of Sony α6700 (Exposição do obturador: uuid 110510)
+    if (xPt >= -2258 && xPt <= -2162 && yPt >= -142 && yPt <= 86) {
+      let bestIdx = -1;
+      let bestDist = Infinity;
+      for (let idx = 0; idx < SHUTTERS.length; idx++) {
+        const [sx, sy] = SHUTTERS[idx].arcPt;
+        const d = Math.hypot(xPt - sx, yPt - sy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = idx;
+        }
+      }
+      if (bestIdx !== -1 && bestDist <= 34) {
+        return { type: 'shutter', index: bestIdx };
+      }
+    }
+
+    // F. Curved ISO Arc BELOW Sony α6700 (Sensibilidade à luz 100..3200 + moon/sun: uuid 110384/110567)
+    if (xPt >= -2695 && xPt <= -2308 && yPt >= 58 && yPt <= 208) {
+      let bestIdx = -1;
+      let bestDist = Infinity;
+      for (let idx = 0; idx < ISOS.length; idx++) {
+        const [ix, iy] = ISOS[idx].arcPt;
+        const d = Math.hypot(xPt - ix, yPt - iy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = idx;
+        }
+      }
+      if (bestIdx !== -1 && bestDist <= 38) {
+        return { type: 'iso', index: bestIdx };
       }
     }
 
