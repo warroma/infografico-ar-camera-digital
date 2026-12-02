@@ -3,45 +3,84 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Luz, Câmera, Ação — Simulador AR Sony A6700</title>
+    <meta name="theme-color" content="#090b0f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Luz, Câmera, Ação — Sony α6700 WebAR</title>
     <link rel="stylesheet" href="./src/styles/main.css" />
   </head>
   <body>
     <main id="stage-wrap">
       <video id="ar-video" autoplay playsinline muted aria-hidden="true"></video>
-      <canvas id="webgl-canvas" aria-label="Cena 3D interativa da câmera Sony A6700 e do infográfico Luz, Câmera, Ação"></canvas>
+      <canvas id="webgl-canvas" aria-label="Cena 3D interativa da câmera Sony α6700 e do infográfico Luz, Câmera, Ação"></canvas>
     </main>
 
-    <!-- Decorative Camera Viewfinder Corner Brackets (strictly non-interactive) -->
-    <div class="vf-frame-corners" aria-hidden="true">
+    <!-- Camera Viewfinder HUD Overlay (Brackets, Rule-of-Thirds Grid, Crosshair & Horizon Level) -->
+    <div class="vf-hud-overlay" id="vf-hud-overlay" aria-hidden="true">
+      <div class="vf-thirds-grid" id="vf-thirds-grid"></div>
+      <div class="vf-center-crosshair"></div>
+      <div class="vf-level-gauge" title="Nível de horizonte">
+        <span class="vf-level-tick vf-level-tick-l"></span>
+        <span class="vf-level-bar" id="vf-level-bar"></span>
+        <span class="vf-level-tick vf-level-tick-r"></span>
+      </div>
       <span class="vf-corner vf-tl"></span>
       <span class="vf-corner vf-tr"></span>
       <span class="vf-corner vf-bl"></span>
       <span class="vf-corner vf-br"></span>
     </div>
 
-    <!-- Subtle AR Aiming Reticle while MindAR scans for the printed infographic -->
+    <!-- Sony AF-C Acquisition Reticle while MindAR scans for the printed infographic -->
     <div class="ar-scan-reticle" id="ar-scan-reticle" hidden>
-      <div class="reticle-box" aria-hidden="true"></div>
-      <span class="reticle-hint">Aponte para o infográfico Luz, Câmera, Ação</span>
+      <div class="af-frame" aria-hidden="true">
+        <span class="af-c af-tl"></span>
+        <span class="af-c af-tr"></span>
+        <span class="af-c af-bl"></span>
+        <span class="af-c af-br"></span>
+        <span class="af-scan-line"></span>
+      </div>
+      <span class="reticle-hint" id="reticle-hint">AF-C · APONTE PARA O INFOGRÁFICO</span>
     </div>
 
-    <!-- Production Direct-AR Launch Gate (shown on GitHub Pages QR entry; hidden on localhost / ?sim=1) -->
-    <section class="ar-launch-gate" id="ar-launch-gate" aria-label="Entrada da Experiência AR" hidden>
+    <!-- Pre-Permission Camera Onboarding Gate (Production Direct-AR entry; hidden on localhost) -->
+    <section class="ar-launch-gate" id="ar-launch-gate" aria-label="Permissão de Câmera e Início AR" hidden>
       <div class="gate-card">
-        <span class="eyebrow">Sony α6700 · Realidade Aumentada</span>
+        <div class="gate-slate-head">
+          <span class="eyebrow">SONY α6700 · E-MOUNT · WEBAR</span>
+          <span class="gate-rec-chip">STBY</span>
+        </div>
+
         <h2 class="gate-title">Luz, Câmera, Ação</h2>
         <p class="gate-desc">
-          Aponte a câmera do seu celular para o infográfico impresso para ver a Sony A6700, abrir o diafragma, testar lentes e inspecionar o sensor CMOS em 3D.
+          Enquadre o infográfico impresso — na mesa ou na parede — para revelar a Sony α6700 em 3D, controlar abertura, distância focal e inspecionar o sensor CMOS.
         </p>
+
+        <div class="gate-permission-note">
+          <svg class="gate-cam-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+          <div>
+            <strong>Permissão de câmera necessária</strong>
+            <span>O navegador solicitará acesso à câmera traseira para rastrear o infográfico em tempo real. Nenhuma imagem é gravada ou enviada.</span>
+          </div>
+        </div>
+
+        <div class="gate-error-box" id="gate-permission-error" role="alert" hidden></div>
+
         <div class="gate-actions">
-          <button type="button" class="gate-primary-btn" id="btn-start-ar-gate">Iniciar Câmera AR</button>
-          <button type="button" class="gate-secondary-btn" id="btn-gate-guide">Ver Guia Rápido</button>
+          <button type="button" class="gate-primary-btn" id="btn-start-ar-gate">
+            Permitir Câmera e Iniciar AR
+          </button>
+          <button type="button" class="gate-secondary-btn" id="btn-gate-guide">
+            Como Usar a Experiência
+          </button>
         </div>
       </div>
     </section>
 
-    <!-- Single-Row Compact Camera Top Bar (<12% viewport height on phones) -->
+    <!-- Single-Row Metalinguistic Camera Slate Top Bar (<12% viewport height) -->
     <header class="top-bar" id="top-bar">
       <div class="top-bar-left">
         <div class="env-switch" id="env-switch" role="group" aria-label="Modo de visualização">
@@ -51,7 +90,22 @@
 
         <div class="ar-cam-badge" id="ar-cam-badge" hidden>
           <span class="rec-dot" aria-hidden="true"></span>
-          <span>α6700 · AR</span>
+          <span id="ar-cam-state">SCAN</span>
+        </div>
+
+        <button
+          type="button"
+          class="mode-chip"
+          id="btn-top-mode"
+          aria-pressed="false"
+          title="Alternar modo Manual (M) / Auto-EV (A)"
+          aria-label="Modo de exposição: Manual M"
+        >
+          M
+        </button>
+
+        <div class="hud-hist-wrap" title="Histograma de luminância ao vivo" aria-hidden="true">
+          <canvas id="hud-histogram" width="60" height="22"></canvas>
         </div>
 
         <div class="brand-inline">
@@ -60,15 +114,15 @@
         </div>
       </div>
 
-      <div class="top-bar-right" role="group" aria-label="Ações rápidas da câmera">
+      <div class="top-bar-right" role="group" aria-label="Comandos rápidos da câmera">
         <button
           type="button"
           class="top-pill top-bring"
           id="btn-bring-visor"
           aria-pressed="false"
-          title="Traz a Sony A6700 e seu visor LCD até a frente da tela"
+          title="Traz a Sony α6700 e seu LCD articulado até a frente da tela"
         >
-          Visor
+          VISOR
         </button>
 
         <button
@@ -76,7 +130,7 @@
           class="top-pill top-cmos"
           id="btn-inspect-sensor"
           aria-pressed="false"
-          title="Desmonta a lente e mostra o sensor CMOS iridescente"
+          title="Desmonta a objetiva E-mount e revela o sensor CMOS"
         >
           CMOS
         </button>
@@ -84,11 +138,17 @@
         <button
           type="button"
           class="icon-btn"
-          id="btn-ar-guide"
-          aria-label="Abrir guia de uso e QR Code"
-          title="Guia & QR Code"
+          id="btn-toggle-fullscreen"
+          aria-pressed="false"
+          aria-label="Entrar em tela cheia"
+          title="Alternar tela cheia"
         >
-          ?
+          <svg id="icon-fs-enter" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true">
+            <path d="M8 3H3v5M21 8V3h-5M3 16v5h5M16 21h5v-5" />
+          </svg>
+          <svg id="icon-fs-exit" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true" hidden>
+            <path d="M8 3v5H3M16 3v5h5M8 21v-5H3M16 21v-5h5" />
+          </svg>
         </button>
 
         <button
@@ -96,30 +156,31 @@
           class="icon-btn"
           id="btn-options-menu"
           popovertarget="camera-options-popover"
-          aria-label="Mais opções da câmera"
-          title="Mais opções"
+          aria-label="Menu da câmera e guia"
+          title="Menu da câmera"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="5" cy="12" r="2.2" />
-            <circle cx="12" cy="12" r="2.2" />
-            <circle cx="19" cy="12" r="2.2" />
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" aria-hidden="true">
+            <line x1="4" y1="6" x2="20" y2="6" />
+            <circle cx="9" cy="6" r="2" fill="currentColor" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <circle cx="15" cy="12" r="2" fill="currentColor" />
+            <line x1="4" y1="18" x2="20" y2="18" />
+            <circle cx="10" cy="18" r="2" fill="currentColor" />
           </svg>
         </button>
       </div>
     </header>
 
-    <!-- Secondary Camera Options Menu (Native Popover API -> zero clutter in top bar) -->
-    <div id="camera-options-popover" popover class="options-popover" aria-label="Opções da câmera">
-      <div class="popover-head">Opções da Câmera</div>
+    <!-- Camera Options Menu (Native Popover API -> zero clutter in top bar) -->
+    <div id="camera-options-popover" popover class="options-popover" aria-label="Menu da câmera Sony α6700">
+      <div class="popover-head">
+        <span>MENU · SONY α6700</span>
+        <span class="popover-fw">RAW 14-BIT</span>
+      </div>
       <div class="popover-list">
         <button type="button" class="popover-action" id="btn-flip-lcd" aria-pressed="false">
           <span>Tela Articulada</span>
           <strong id="label-flip-lcd">LCD Lateral</strong>
-        </button>
-
-        <button type="button" class="popover-action" id="btn-surface-orient">
-          <span>Superfície (3D)</span>
-          <strong id="label-surface-orient">Posição: Mesa</strong>
         </button>
 
         <button type="button" class="popover-action" id="btn-toggle-ev" aria-pressed="false">
@@ -131,46 +192,66 @@
           <span>Equilibrar Cena</span>
           <strong>Auto ±0.0 EV</strong>
         </button>
+
+        <button type="button" class="popover-action" id="btn-toggle-grid" aria-pressed="false">
+          <span>Grade Regra dos Terços</span>
+          <strong id="label-toggle-grid">Oculta</strong>
+        </button>
+
+        <button type="button" class="popover-action" id="btn-pop-fullscreen" aria-pressed="false">
+          <span>Modo Imersivo</span>
+          <strong id="label-pop-fullscreen">Tela Cheia</strong>
+        </button>
+
+        <button type="button" class="popover-action" id="btn-replay-emergence" hidden>
+          <span>Animação de Aparição</span>
+          <strong>Replay 3D</strong>
+        </button>
+
+        <button type="button" class="popover-action" id="btn-ar-guide">
+          <span>Manual WebAR &amp; QR Code</span>
+          <strong>Abrir Guia</strong>
+        </button>
       </div>
     </div>
 
-    <!-- Auto-fading Floating Toast Feedback -->
+    <!-- Auto-fading Technical Status Toast -->
     <div id="status-banner" class="status-banner" role="status" aria-live="polite">
-      Toque na Sony A6700 para focar o visor, em CMOS para ver o sensor, ou dispare no botão inferior.
+      Toque na Sony α6700 para abrir o visor, em CMOS para desmontar a objetiva, ou dispare abaixo.
     </div>
 
-    <!-- Mobile-First Bottom Camera HUD Dock -->
-    <section class="bottom-deck" id="bottom-deck" aria-label="Controles da câmera Sony A6700">
-      <!-- Floating Quick-Action Bar shown while Visor or CMOS focus is active -->
+    <!-- Bottom Camera Control Deck (Hardware Telemetry Cells + Engraved Scale Drawer + Concentric Shutter) -->
+    <section class="bottom-deck" id="bottom-deck" aria-label="Painel de instrumentação Sony α6700">
+      <!-- Floating Quick-Action Strip while Visor or CMOS focus is active -->
       <div class="visor-quick-bar" id="visor-quick-bar" hidden>
         <button type="button" class="quick-pill" id="btn-quick-lcd" aria-pressed="false">LCD Lateral</button>
         <button type="button" class="quick-pill" id="btn-quick-sensor" aria-pressed="false">Sensor CMOS</button>
         <button type="button" class="quick-pill quick-pill-primary" id="btn-quick-return">Devolver</button>
       </div>
 
-      <!-- Contextual Control Drawer (opens above tab strip on tap; starts collapsed on phones) -->
+      <!-- Contextual Engraved Dial Drawer (starts collapsed on phones) -->
       <div class="deck-drawer" id="deck-controls-body" hidden>
         <!-- Tab 1: Cena & Sensor -->
         <div id="panel-scene" role="tabpanel" aria-labelledby="tab-scene" hidden>
           <div class="panel-inner">
             <div class="preset-grid" role="group" aria-label="Três planos de distância fotográfica">
               <button type="button" class="preset-btn is-active" data-preset="0">
-                <strong>1º Macro</strong>
+                <strong>1º MACRO</strong>
                 <span>Joaninha (cm)</span>
               </button>
               <button type="button" class="preset-btn" data-preset="1">
-                <strong>2º Médio</strong>
+                <strong>2º MÉDIO</strong>
                 <span>Skatista (m)</span>
               </button>
               <button type="button" class="preset-btn" data-preset="2">
-                <strong>3º Paisagem</strong>
+                <strong>3º PAISAGEM</strong>
                 <span>Alpes (km)</span>
               </button>
             </div>
 
             <div class="control-card compact-card">
               <div class="control-label-row">
-                <label for="select-format">Formato do Sensor</label>
+                <label for="select-format">FORMATO DO SENSOR (CMOS)</label>
                 <span class="sensor-meta-badge" id="sensor-meta-badge">23,5 × 15,6 mm · Eq. 207mm</span>
               </div>
               <select id="select-format" class="format-select"></select>
@@ -193,10 +274,10 @@
           <div class="panel-inner">
             <div class="control-card">
               <div class="control-label-row">
-                <label for="slider-lens">Zoom Contínuo (8mm–420mm)</label>
+                <label for="slider-lens">DISTÂNCIA FOCAL (8mm–420mm)</label>
                 <output for="slider-lens" id="out-lens">135mm · 25°</output>
               </div>
-              <input type="range" id="slider-lens" min="0" max="1000" step="1" value="714" />
+              <input type="range" class="camera-ruler-range" id="slider-lens" min="0" max="1000" step="1" value="714" />
               <div class="lens-pills" role="group" aria-label="Atalhos de distância focal">
                 <button type="button" class="mini-pill" data-mm="8">8mm</button>
                 <button type="button" class="mini-pill" data-mm="24">24mm</button>
@@ -211,7 +292,7 @@
           </div>
         </div>
 
-        <!-- Tab 3: Luz / Exposição (Abertura, Obturador, ISO + Fotômetro) -->
+        <!-- Tab 3: Luz / Exposição -->
         <div id="panel-exposure" role="tabpanel" aria-labelledby="tab-exposure" hidden>
           <div class="panel-inner">
             <div class="exposure-head-strip">
@@ -235,26 +316,26 @@
             <div class="exposure-sliders-grid">
               <div class="control-card compact-card">
                 <div class="control-label-row">
-                  <label for="slider-aperture">Diafragma (f/)</label>
+                  <label for="slider-aperture">ABERTURA (f/)</label>
                   <output for="slider-aperture" id="out-aperture">f/2.8</output>
                 </div>
-                <input type="range" id="slider-aperture" min="0" max="9" step="1" value="2" />
+                <input type="range" class="camera-ruler-range" id="slider-aperture" min="0" max="9" step="1" value="2" />
               </div>
 
               <div class="control-card compact-card">
                 <div class="control-label-row">
-                  <label for="slider-shutter">Obturador</label>
+                  <label for="slider-shutter">OBTURADOR</label>
                   <output for="slider-shutter" id="out-shutter">1/250s</output>
                 </div>
-                <input type="range" id="slider-shutter" min="0" max="9" step="1" value="4" />
+                <input type="range" class="camera-ruler-range" id="slider-shutter" min="0" max="9" step="1" value="4" />
               </div>
 
               <div class="control-card compact-card">
                 <div class="control-label-row">
-                  <label for="slider-iso">ISO (CMOS)</label>
+                  <label for="slider-iso">GANHO ISO (CMOS)</label>
                   <output for="slider-iso" id="out-iso">ISO 800</output>
                 </div>
-                <input type="range" id="slider-iso" min="0" max="8" step="1" value="3" />
+                <input type="range" class="camera-ruler-range" id="slider-iso" min="0" max="8" step="1" value="3" />
               </div>
             </div>
 
@@ -279,26 +360,26 @@
                   points="80,18 142,122 18,122"
                   fill="rgba(255,255,255,0.04)"
                   stroke="rgba(255,255,255,0.45)"
-                  stroke-width="2.2"
-                  stroke-linejoin="round"
+                  stroke-width="2"
+                  stroke-linejoin="miter"
                 />
                 <line id="tri-line-a" x1="80" y1="18" x2="80" y2="86" stroke="rgba(251,191,36,0.45)" stroke-width="1.3" stroke-dasharray="3 3" />
                 <line id="tri-line-s" x1="142" y1="122" x2="80" y2="86" stroke="rgba(52,211,153,0.45)" stroke-width="1.3" stroke-dasharray="3 3" />
                 <line id="tri-line-i" x1="18" y1="122" x2="80" y2="86" stroke="rgba(167,139,250,0.45)" stroke-width="1.3" stroke-dasharray="3 3" />
 
-                <text x="80" y="11" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-weight="700">ABERTURA (f/)</text>
+                <text x="80" y="11" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-weight="700">ABERTURA</text>
                 <text x="155" y="136" text-anchor="end" fill="#34d399" font-size="9.5" font-weight="700">OBTURADOR</text>
                 <text x="5" y="136" text-anchor="start" fill="#a78bfa" font-size="9.5" font-weight="700">ISO</text>
 
                 <g id="tri-puck-group" transform="translate(80, 86)">
-                  <circle r="11" fill="rgba(255,255,255,0.16)" />
-                  <circle id="tri-puck-circle" r="6.5" fill="#4ade80" stroke="#ffffff" stroke-width="1.8" />
+                  <circle r="10" fill="rgba(255,255,255,0.16)" />
+                  <circle id="tri-puck-circle" r="6" fill="#4ade80" stroke="#ffffff" stroke-width="1.8" />
                 </g>
               </svg>
 
               <div class="triangle-meta">
-                <strong>Joystick de Prioridade</strong>
-                <p class="control-hint">Arraste o ponto para equilibrar Abertura, Velocidade e ISO.</p>
+                <strong>TRIÂNGULO DE EXPOSIÇÃO</strong>
+                <p class="control-hint">Arraste o cursor dentro do triângulo para equilibrar luz, profundidade e ruído.</p>
                 <div class="tri-readouts">
                   <span class="tri-badge tri-a" id="tri-readout-a">f/2.8</span>
                   <span class="tri-badge tri-s" id="tri-readout-s">1/250s</span>
@@ -314,32 +395,32 @@
         </div>
       </div>
 
-      <!-- Always-visible Camera Tab Strip + Tactile Shutter Release Button -->
+      <!-- Always-visible Hardware Telemetry Bar + Concentric Shutter Button -->
       <div class="dock-bar">
         <div
           class="dock-tablist"
           id="dock-tablist"
           role="tablist"
           focusgroup="tablist nomemory"
-          aria-label="Seções de controle da câmera"
+          aria-label="Parâmetros da câmera"
         >
           <button type="button" role="tab" class="dock-tab" id="tab-scene" data-tab="scene" aria-selected="false">
-            <span class="tab-kicker">Cena</span>
+            <span class="tab-kicker">CENA</span>
             <strong class="tab-val" id="tel-preset">Macro</strong>
           </button>
 
           <button type="button" role="tab" class="dock-tab" id="tab-lens" data-tab="lens" aria-selected="false">
-            <span class="tab-kicker">Lente</span>
+            <span class="tab-kicker">OBJ</span>
             <strong class="tab-val" id="tel-lens">135mm</strong>
           </button>
 
           <button type="button" role="tab" class="dock-tab" id="tab-exposure" data-tab="exposure" aria-selected="false">
-            <span class="tab-kicker">Luz <em class="ev-dot" id="tel-ev">+0.0</em></span>
+            <span class="tab-kicker">EV <em class="ev-dot" id="tel-ev">+0.0</em></span>
             <strong class="tab-val" id="tel-exposure-compact">f/2.8 · 1/250</strong>
           </button>
 
           <button type="button" role="tab" class="dock-tab" id="tab-triangle" data-tab="triangle" aria-selected="false">
-            <span class="tab-kicker">Triângulo</span>
+            <span class="tab-kicker">ISO</span>
             <strong class="tab-val" id="tel-iso">ISO 800</strong>
           </button>
         </div>
@@ -348,7 +429,7 @@
           type="button"
           class="shutter-btn"
           id="btn-shutter-click"
-          aria-label="Disparar foto de teste"
+          aria-label="Disparar obturador"
           title="Disparar foto (cortina do obturador + diagnóstico EXIF)"
         >
           <span class="shutter-inner" aria-hidden="true"></span>
@@ -359,42 +440,43 @@
           class="collapse-btn"
           id="btn-collapse-deck"
           aria-expanded="false"
-          aria-label="Recolher painel de controles"
+          aria-label="Recolher ajustes da câmera"
           hidden
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true">
             <polyline points="6 9 12 15 18 9" />
           </svg>
         </button>
       </div>
     </section>
 
-    <!-- Native Modal Dialog for Mobile WebAR & Architecture Guide -->
+    <!-- Native Modal Dialog for WebAR Manual & QR Code -->
     <dialog id="ar-info-dialog" closedby="any" aria-labelledby="ar-info-title">
       <div class="dialog-inner">
         <div class="dialog-top">
-          <h1 id="ar-info-title">Guia WebAR · Sony α6700</h1>
+          <h1 id="ar-info-title">Manual WebAR · Sony α6700</h1>
           <form method="dialog">
-            <button type="submit" class="top-pill" autofocus>Fechar</button>
+            <button type="submit" class="top-pill" autofocus>FECHAR</button>
           </form>
         </div>
 
         <p>
-          O simulador combina óptica física real (equivalência de sensor, bokeh por CoC e ruído CMOS por área) sobre a <strong>Sony A6700</strong> em WebAR.
+          O simulador combina óptica física real (equivalência de sensor, círculo de confusão por abertura e ruído CMOS por área) ancorada diretamente sobre o infográfico <strong>Luz, Câmera, Ação</strong>.
         </p>
 
-        <h2>1. Gestos, Visor 3D e Sensor CMOS</h2>
+        <h2>1. Apontamento &amp; Adaptação Automática</h2>
         <ul>
-          <li><strong>1 Toque na Câmera (ou Visor):</strong> aproxima a Sony A6700 com o LCD articulado ao vivo.</li>
-          <li><strong>Botão CMOS (ou Ver CMOS 3D):</strong> desmonta a lente baioneta E-mount revelando o sensor CMOS com brilho iridescente, cortina de obturador e escalas reais de <em>Médio Formato</em> a <em>Celular 1/3,2”</em>.</li>
-          <li><strong>Segurar e Arrastar:</strong> gira o corpo 3D para olhar o diafragma de 7 lâminas e o reflexo no silício do sensor.</li>
-          <li><strong>Botão Disparador (círculo inferior):</strong> aciona a cortina do obturador e exibe o diagnóstico da exposição.</li>
+          <li><strong>Detecção Automática:</strong> aponte para o cartaz na <em>mesa</em> ou na <em>parede</em> — a câmera emerge perpendicularmente ao plano real sem exigir ajustes manuais.</li>
+          <li><strong>Toque na Câmera / VISOR:</strong> aproxima o LCD articulado ao vivo para análise do enquadramento.</li>
+          <li><strong>Botão CMOS:</strong> desmonta a objetiva E-mount mostrando o sensor CMOS iridescente em escala milimétrica real.</li>
+          <li><strong>Tela Cheia:</strong> o aplicativo entra em modo imersivo automaticamente ao interagir ou pelo ícone <code>[ ]</code> superior.</li>
         </ul>
 
-        <h2>2. Abas Inferiores &amp; Formato do Sensor</h2>
+        <h2>2. Controles Inferiores &amp; Histograma</h2>
         <ul>
-          <li><strong>Cena · Formato do Sensor:</strong> alterne entre <em>Moldura</em> (comparação sobreposta) e <em>Recorte Real</em> (crop factor + bokeh + ruído ISO reais preenchidos no visor).</li>
-          <li><strong>Lente, Luz &amp; Triângulo:</strong> controle contínuo de <code>8mm–420mm</code>, abertura, obturador e ISO.</li>
+          <li><strong>Histograma Superior:</strong> mostra em tempo real o balanço de sombras e altas luzes (azul = subexposto, vermelho = estourado).</li>
+          <li><strong>CENA · Formato do Sensor:</strong> alterne entre <em>Moldura</em> e <em>Recorte Real</em> para comparar sensores de Médio Formato a Celular.</li>
+          <li><strong>Disparador (círculo inferior):</strong> aciona a cortina mecânica e exibe o diagnóstico da captura.</li>
         </ul>
 
         <h2>3. Abrir no Celular (QR Code &amp; AR HTTPS)</h2>
@@ -403,7 +485,7 @@
           <div class="qr-meta">
             <pre><code id="lan-url-text">https://warroma.github.io/infografico-ar-camera-digital/</code></pre>
             <p>
-              Escaneie com a câmera do celular, toque em <strong>Iniciar Câmera AR</strong> e aponte para o infográfico <code>Luz, Câmera, Ação</code>!
+              Escaneie com o celular, permita o acesso à câmera traseira e aponte para o infográfico impresso.
             </p>
           </div>
         </div>

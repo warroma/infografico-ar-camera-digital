@@ -168,6 +168,36 @@ export class InfographicWorkbench {
     this.group.add(this.triPuck);
 
     this.triPuckHalo = this.makeIndicatorRing(0.08, 0.115, 0xf97316);
+
+    // 5. Optical Emergence Portal Rings anchored at printed E-mount (works on table OR wall!)
+    this.emergencePulse = null;
+    this.emergenceRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf97316,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.emergenceRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.40, 48), this.emergenceRingMat);
+    this.emergenceRing.rotation.x = -Math.PI * 0.5;
+    this.emergenceRing.position.set(this.heroAnchorLocal.x, 0.026, this.heroAnchorLocal.z);
+    this.emergenceRing.visible = false;
+    this.group.add(this.emergenceRing);
+
+    this.emergenceOuterMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.emergenceOuterRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.46, 48), this.emergenceOuterMat);
+    this.emergenceOuterRing.rotation.x = -Math.PI * 0.5;
+    this.emergenceOuterRing.position.set(this.heroAnchorLocal.x, 0.025, this.heroAnchorLocal.z);
+    this.emergenceOuterRing.visible = false;
+    this.group.add(this.emergenceOuterRing);
   }
 
   makeIndicatorDot(radius, colorHex) {
@@ -471,7 +501,33 @@ export class InfographicWorkbench {
     this.sheetMat.needsUpdate = true;
   }
 
-  update(elapsed) {
+  triggerEmergencePulse() {
+    this.emergencePulse = { progress: 0.0, duration: 0.95 };
+    this.emergenceRing.visible = true;
+    this.emergenceOuterRing.visible = true;
+    this.emergenceRingMat.opacity = 0.95;
+    this.emergenceOuterMat.opacity = 0.85;
+    this.emergenceRing.scale.setScalar(0.55);
+    this.emergenceOuterRing.scale.setScalar(0.70);
+  }
+
+  update(elapsed, dt = 0.016) {
     this.triPuckHalo.scale.setScalar(1 + Math.sin(elapsed * 4.2) * 0.08);
+
+    if (this.emergencePulse) {
+      this.emergencePulse.progress += dt / this.emergencePulse.duration;
+      const p = Math.min(1.0, this.emergencePulse.progress);
+      const easeOut = 1 - Math.pow(1 - p, 3);
+      this.emergenceRing.scale.setScalar(0.55 + easeOut * 1.60);
+      this.emergenceOuterRing.scale.setScalar(0.70 + easeOut * 2.15);
+      this.emergenceRingMat.opacity = Math.max(0, (1 - p) * 0.95);
+      this.emergenceOuterMat.opacity = Math.max(0, (1 - p * 0.92) * 0.78);
+
+      if (this.emergencePulse.progress >= 1.0) {
+        this.emergencePulse = null;
+        this.emergenceRing.visible = false;
+        this.emergenceOuterRing.visible = false;
+      }
+    }
   }
 }

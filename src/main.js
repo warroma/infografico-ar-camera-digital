@@ -34,14 +34,14 @@ const appState = {
   envMode: allowSimulator ? 'sim' : 'ar',
   bringVisorToUser: false,
   sensorInspectActive: false,
-  surfaceOrientation: 'table',
   arTargetLocked: false,
+  gridVisible: false,
   presetIdx: 0,
   focalMm: 135,
   apertureIdx: 2,  // f/2.8
   shutterIdx: 4,   // 1/250
   isoIdx: 3,       // ISO 800
-  formatIdx: 4,    // Default APS-C (native A6700) so sensor scale & info read vividly
+  formatIdx: 4,    // Default APS-C (native α6700)
   sensorCropMode: 'overlay', // 'overlay' | 'fill'
   autoEV: false,
   showHud: true
@@ -49,19 +49,49 @@ const appState = {
 
 let lastTouchedExposure = 'aperture';
 let toastTimer = null;
+let arLockReticleTimer = null;
+let pendingArEmergence = false;
+let fullscreenDismissedByUser = false;
+let lastFullscreenState = false;
+
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function hapticTick(ms = 6) {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    // Ignore vibration errors in unsupported browsers
+  }
+}
 
 // --- 2. DOM References ---
 const canvas = document.getElementById('webgl-canvas');
 const arVideo = document.getElementById('ar-video');
 const statusBanner = document.getElementById('status-banner');
+const bottomDeck = document.getElementById('bottom-deck');
+
+const vfThirdsGrid = document.getElementById('vf-thirds-grid');
+const vfLevelBar = document.getElementById('vf-level-bar');
 
 const arLaunchGate = document.getElementById('ar-launch-gate');
+const gatePermissionError = document.getElementById('gate-permission-error');
 const btnStartArGate = document.getElementById('btn-start-ar-gate');
 const btnGateGuide = document.getElementById('btn-gate-guide');
+
 const arScanReticle = document.getElementById('ar-scan-reticle');
+const reticleHint = document.getElementById('reticle-hint');
 const envSwitch = document.getElementById('env-switch');
 const arCamBadge = document.getElementById('ar-cam-badge');
+const arCamState = document.getElementById('ar-cam-state');
 const arCamDot = arCamBadge.querySelector('.rec-dot');
+
+const btnTopMode = document.getElementById('btn-top-mode');
+const histCanvas = document.getElementById('hud-histogram');
+const histCtx = histCanvas.getContext('2d');
+
+const btnToggleFullscreen = document.getElementById('btn-toggle-fullscreen');
+const iconFsEnter = document.getElementById('icon-fs-enter');
+const iconFsExit = document.getElementById('icon-fs-exit');
 
 const sliderLens = document.getElementById('slider-lens');
 const sliderAperture = document.getElementById('slider-aperture');
@@ -107,13 +137,16 @@ const btnShutterClick = document.getElementById('btn-shutter-click');
 
 const btnOptionsMenu = document.getElementById('btn-options-menu');
 const optionsPopover = document.getElementById('camera-options-popover');
-const btnSurfaceOrient = document.getElementById('btn-surface-orient');
-const labelSurfaceOrient = document.getElementById('label-surface-orient');
 const btnToggleEv = document.getElementById('btn-toggle-ev');
 const labelToggleEv = document.getElementById('label-toggle-ev');
 const btnFlipLcd = document.getElementById('btn-flip-lcd');
 const labelFlipLcd = document.getElementById('label-flip-lcd');
 const btnAutoPreset = document.getElementById('btn-auto-preset');
+const btnToggleGrid = document.getElementById('btn-toggle-grid');
+const labelToggleGrid = document.getElementById('label-toggle-grid');
+const btnPopFullscreen = document.getElementById('btn-pop-fullscreen');
+const labelPopFullscreen = document.getElementById('label-pop-fullscreen');
+const btnReplayEmergence = document.getElementById('btn-replay-emergence');
 
 const dockTablist = document.getElementById('dock-tablist');
 const dockTabs = [...dockTablist.querySelectorAll('.dock-tab[role="tab"]')];
@@ -153,13 +186,115 @@ SENSOR_FORMATS.forEach((fmt, idx) => {
   selectFormat.appendChild(opt);
 });
 
-const isLocalDev = location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname.startsWith('192.168.');
 const lanHost = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? '192.168.15.2' : location.hostname;
-const targetQrUrl = isLocalDev ? `https://${lanHost}:5174/` : window.location.href;
+const targetQrUrl = allowSimulator ? `https://${lanHost}:5174/` : window.location.href;
 lanUrlText.textContent = targetQrUrl;
 QRCode.toCanvas(lanQrCanvas, targetQrUrl, { width: 168, margin: 1 }).catch(() => {});
 
-// --- 3. WebGL Scene, Studio PBR Environment, Camera & Lighting ---
+// --- 3. Fullscreen & Viewport Adaptation on User Interaction ---
+function isFullscreenActive() {
+  return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function requestImmersiveFullscreen({ force = false } = {}) {
+  if (isFullscreenActive()) return;
+  if (!force && fullscreenDismissedByUser) return;
+
+  const rootEl = document.documentElement;
+  const reqFn = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen;
+  if (!reqFn) return;
+
+  try {
+    const res = reqFn.call(rootEl, { navigationUI: 'hide' });
+    if (res && typeof res.catch === 'function') {
+      res.catch(() => {});
+    }
+  } catch {
+    try {
+      const res2 = reqFn.call(rootEl);
+      if (res2 && typeof res2.catch === 'function') {
+        res2.catch(() => {});
+      }
+    } catch {
+      // Fullscreen unavailable or blocked cleanly
+    }
+  }
+}
+
+function exitImmersiveFullscreen() {
+  fullscreenDismissedByUser = true;
+  const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+  if (!exitFn || !isFullscreenActive()) return;
+  try {
+    const res = exitFn.call(document);
+    if (res && typeof res.catch === 'function') {
+      res.catch(() => {});
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function toggleImmersiveFullscreen() {
+  if (isFullscreenActive()) {
+    exitImmersiveFullscreen();
+  } else {
+    fullscreenDismissedByUser = false;
+    requestImmersiveFullscreen({ force: true });
+  }
+  closeOptionsPopover();
+}
+
+function syncFullscreenUI() {
+  const active = isFullscreenActive();
+  if (lastFullscreenState && !active) {
+    fullscreenDismissedByUser = true;
+  }
+  lastFullscreenState = active;
+
+  btnToggleFullscreen.setAttribute('aria-pressed', String(active));
+  btnToggleFullscreen.setAttribute('aria-label', active ? 'Sair da tela cheia' : 'Entrar em tela cheia');
+  iconFsEnter.hidden = active;
+  iconFsExit.hidden = !active;
+
+  btnPopFullscreen.setAttribute('aria-pressed', String(active));
+  labelPopFullscreen.textContent = active ? 'Sair' : 'Tela Cheia';
+  handleViewportResize();
+}
+
+document.addEventListener('fullscreenchange', syncFullscreenUI);
+document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+
+// Enter fullscreen seamlessly on the first user click inside the experience
+document.addEventListener(
+  'click',
+  (e) => {
+    if (fullscreenDismissedByUser || isFullscreenActive()) return;
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    if (
+      target.closest('#btn-toggle-fullscreen') ||
+      target.closest('#btn-pop-fullscreen') ||
+      target.closest('#btn-gate-guide') ||
+      target.closest('dialog')
+    ) {
+      return;
+    }
+    requestImmersiveFullscreen();
+  },
+  { capture: true }
+);
+
+btnToggleFullscreen.addEventListener('click', () => {
+  hapticTick(8);
+  toggleImmersiveFullscreen();
+});
+btnPopFullscreen.addEventListener('click', () => {
+  hapticTick(8);
+  toggleImmersiveFullscreen();
+});
+
+// --- 4. WebGL Scene, Studio PBR Environment, Camera & Lighting ---
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
@@ -209,18 +344,6 @@ const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.25);
 rimLight.position.set(-5.0, 3.2, -4.0);
 scene.add(rimLight);
 
-const wallBackdrop = new THREE.Mesh(
-  new THREE.PlaneGeometry(18, 11),
-  new THREE.MeshStandardMaterial({
-    color: 0x0d1017,
-    roughness: 0.92,
-    metalness: 0.05
-  })
-);
-wallBackdrop.position.set(0, 2.35, -1.70);
-wallBackdrop.visible = false;
-scene.add(wallBackdrop);
-
 const visorScrimMat = new THREE.MeshBasicMaterial({
   color: 0x05080f,
   transparent: true,
@@ -232,7 +355,7 @@ visorScrimMesh.visible = false;
 visorScrimMesh.renderOrder = 1;
 scene.add(visorScrimMesh);
 
-// --- 4. Instantiate Optical Presets, Viewfinder, PBR Sony A6700 & Workbench ---
+// --- 5. Instantiate Optical Presets, Viewfinder, PBR Sony α6700 & Workbench ---
 const presetTextures = createAllPresetTextures();
 const vfEngine = new ViewfinderEngine(presetTextures);
 const sonyCamera = new SonyA6700LowPoly(vfEngine.texture);
@@ -256,6 +379,11 @@ const dockedPos = new THREE.Vector3();
 const dockedQuat = new THREE.Quaternion();
 const dockedScale = new THREE.Vector3(1, 1, 1);
 
+const lastAnchorPos = new THREE.Vector3();
+const lastAnchorNormal = new THREE.Vector3(0, 1, 0);
+let lastAnchorScale = 1.0;
+let emergenceAnim = null;
+
 let userScaleFactor = 1.0;
 let inspectYawOffset = 0.0;
 let inspectPitchOffset = 0.0;
@@ -265,37 +393,30 @@ function glideViewerCameraTo(pos, target) {
   viewerCamGlide = { pos: pos.clone(), target: target.clone() };
 }
 
-function getSimCameraPose(isWall) {
+function getSimCameraPose() {
   const isPortrait = camera.aspect < 0.85;
-  if (!isWall) {
-    return isPortrait
-      ? { fov: 48, pos: new THREE.Vector3(2.6, 5.9, 10.2), target: new THREE.Vector3(1.68, 0.80, -0.22) }
-      : { fov: 42, pos: new THREE.Vector3(2.1, 4.1, 5.9), target: new THREE.Vector3(1.1, 0.95, -0.35) };
-  }
   return isPortrait
-    ? { fov: 48, pos: new THREE.Vector3(1.45, 2.35, 10.2), target: new THREE.Vector3(1.45, 2.25, -0.35) }
-    : { fov: 42, pos: new THREE.Vector3(0.55, 2.35, 6.15), target: new THREE.Vector3(0.35, 2.25, -0.35) };
+    ? { fov: 48, pos: new THREE.Vector3(2.6, 5.9, 10.2), target: new THREE.Vector3(1.68, 0.80, -0.22) }
+    : { fov: 42, pos: new THREE.Vector3(2.1, 4.1, 5.9), target: new THREE.Vector3(1.1, 0.95, -0.35) };
 }
 
-const initialPose = getSimCameraPose(false);
+const initialPose = getSimCameraPose();
 camera.fov = initialPose.fov;
 camera.position.copy(initialPose.pos);
 camera.updateProjectionMatrix();
 controls.target.copy(initialPose.target);
 
-// --- Automatic Gyroscope Orientation Detection (Mesa vs Parede) for Mobile AR ---
+// --- Electronic Horizon Level Indicator from Mobile Gyroscope ---
 let gyroListenerBound = false;
 function handleDeviceOrientation(e) {
-  if (appState.envMode !== 'ar' || appState.arTargetLocked) return;
-  if (typeof e.beta !== 'number') return;
-  const detected = Math.abs(e.beta) < 45 ? 'table' : 'wall';
-  if (detected !== appState.surfaceOrientation) {
-    appState.surfaceOrientation = detected;
-    applyEnvironmentLayout(false);
-  }
+  if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
+  const roll = Math.abs(e.beta) > 65 ? e.gamma * 0.4 : e.gamma;
+  const clamped = Math.max(-28, Math.min(28, roll));
+  vfLevelBar.style.transform = `rotate(${clamped.toFixed(1)}deg)`;
+  vfLevelBar.classList.toggle('is-level', Math.abs(clamped) <= 2.2);
 }
 
-async function enableGyroAutoOrientation() {
+async function enableGyroLevel() {
   if (gyroListenerBound) return;
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -305,37 +426,95 @@ async function enableGyroAutoOrientation() {
     window.addEventListener('deviceorientation', handleDeviceOrientation);
     gyroListenerBound = true;
   } catch {
-    // Desktop or restricted sensor context: fallback quietly
+    // Fallback quietly when orientation sensor is unavailable
   }
 }
 
-// MindAR real-time image tracker
+// --- AR Visibility & Emergence Choreography ---
+function syncArVisibilityState() {
+  if (appState.envMode === 'sim') {
+    sonyCamera.root.visible = true;
+    bottomDeck.classList.remove('is-ar-waiting');
+    return;
+  }
+  const isAnyFocus = appState.bringVisorToUser || appState.sensorInspectActive;
+  sonyCamera.root.visible = appState.arTargetLocked || isAnyFocus;
+  bottomDeck.classList.toggle('is-ar-waiting', !appState.arTargetLocked && !isAnyFocus);
+}
+
+function startCameraEmergence() {
+  workbench.triggerEmergencePulse();
+  sonyCamera.triggerEmergence({ reducedMotion: prefersReducedMotion.matches });
+
+  if (prefersReducedMotion.matches) {
+    emergenceAnim = null;
+    sonyCamera.root.position.copy(dockedPos);
+    sonyCamera.root.quaternion.copy(dockedQuat);
+    sonyCamera.root.scale.copy(dockedScale).multiplyScalar(userScaleFactor);
+    return;
+  }
+
+  emergenceAnim = { progress: 0.0, duration: 0.95 };
+  sonyCamera.root.position.copy(lastAnchorPos);
+  sonyCamera.root.quaternion.copy(dockedQuat);
+  sonyCamera.root.scale.copy(dockedScale).multiplyScalar(0.14 * userScaleFactor);
+}
+
+// MindAR Real-Time Image Tracker (Adapts automatically to Desk OR Wall via 6-DoF worldMatrix)
 const arTracker = new MindARTracker({
   videoEl: arVideo,
   camera,
   onStatus: (msg) => {
-    const isStickyMsg = /Procurando|Alvo fora|Aguardando/i.test(msg);
+    const isStickyMsg = /Aponte|Alvo fora|Solicitando|Calibrando/i.test(msg);
     showToast(msg, { sticky: isStickyMsg });
   },
   onTargetFound: () => {
     appState.arTargetLocked = true;
-    arScanReticle.setAttribute('hidden', '');
+    pendingArEmergence = true;
+    arCamState.textContent = 'LOCK';
     arCamDot.style.background = '#4ade80';
+
+    if (arLockReticleTimer) clearTimeout(arLockReticleTimer);
+    arScanReticle.classList.add('is-locked');
+    reticleHint.textContent = 'AF-C · TRAVADO NO INFOGRÁFICO';
+    arLockReticleTimer = setTimeout(() => {
+      if (appState.arTargetLocked) {
+        arScanReticle.setAttribute('hidden', '');
+        arScanReticle.classList.remove('is-locked');
+      }
+    }, 240);
+
+    hapticTick(18);
     arAnchorGroup.visible = true;
     arBoardMount.add(workbench.group);
     workbench.group.position.set(0, 0, 0);
     workbench.group.rotation.set(0, 0, 0);
     workbench.setTransparentOverlayMode(true);
     workbench.setVisible(true);
-    showToast('ALVO RASTREADO! Toque na A6700 para o visor ou em CMOS para ver o sensor.');
+
+    // Keep camera shrunk for this exact tick until first onMatrixUpdate places exact anchorPos
+    sonyCamera.root.scale.setScalar(0.001);
+    syncArVisibilityState();
+    showToast('INFOGRÁFICO RECONHECIDO! Toque na α6700 para o visor ou em CMOS para ver o sensor.');
   },
   onTargetLost: () => {
     appState.arTargetLocked = false;
-    arScanReticle.removeAttribute('hidden');
+    pendingArEmergence = false;
+    if (arLockReticleTimer) clearTimeout(arLockReticleTimer);
+    arCamState.textContent = 'SCAN';
     arCamDot.style.background = '#f97316';
     arAnchorGroup.visible = false;
     workbench.setVisible(false);
-    showToast('Alvo fora de enquadramento — aponte para a folha Luz, Câmera, Ação.', { sticky: true });
+
+    if (!(appState.bringVisorToUser || appState.sensorInspectActive)) {
+      arScanReticle.classList.remove('is-locked');
+      reticleHint.textContent = 'AF-C · APONTE PARA O INFOGRÁFICO';
+      arScanReticle.removeAttribute('hidden');
+      emergenceAnim = null;
+    }
+
+    syncArVisibilityState();
+    showToast('Aponte a câmera para o infográfico Luz, Câmera, Ação.', { sticky: true });
   },
   onMatrixUpdate: (worldMat) => {
     arAnchorGroup.matrix.copy(worldMat);
@@ -351,23 +530,27 @@ const arTracker = new MindARTracker({
 
     const normalOut = new THREE.Vector3(0, 0, 1).applyQuaternion(anchorQuat);
     const camScale = anchorScl.x * arUnitScale;
+
+    lastAnchorPos.copy(anchorPos);
+    lastAnchorNormal.copy(normalOut);
+    lastAnchorScale = camScale;
+
     dockedPos.copy(anchorPos).addScaledVector(normalOut, 1.35 * camScale);
     dockedQuat.copy(anchorQuat);
     dockedScale.setScalar(camScale);
+
+    if (pendingArEmergence) {
+      pendingArEmergence = false;
+      startCameraEmergence();
+    }
   }
 });
 
 function applyEnvironmentLayout(animateViewerCam = true) {
-  const isWall = appState.surfaceOrientation === 'wall';
   const isAR = appState.envMode === 'ar';
 
-  btnSurfaceOrient.hidden = isAR || !allowSimulator;
-  labelSurfaceOrient.textContent = isWall ? 'Posição: Parede' : 'Posição: Mesa';
-
   if (isAR) {
-    wallBackdrop.visible = false;
     controls.enabled = false;
-
     viewerCamGlide = null;
     camera.position.set(0, 0, 0);
     camera.lookAt(0, 0, -3.5);
@@ -377,11 +560,10 @@ function applyEnvironmentLayout(animateViewerCam = true) {
     controls.target.set(0, 0, -3.5);
 
     if (!appState.arTargetLocked) {
+      arAnchorGroup.visible = false;
       workbench.setVisible(false);
-      dockedPos.set(-0.28, isWall ? 0.12 : -0.04, -3.65);
-      dockedQuat.setFromEuler(new THREE.Euler(isWall ? 0.02 : 0.22, -0.30, 0, 'YXZ'));
-      dockedScale.setScalar(1.0);
     }
+    syncArVisibilityState();
     return;
   }
 
@@ -392,45 +574,31 @@ function applyEnvironmentLayout(animateViewerCam = true) {
   workbench.setTransparentOverlayMode(!allowSimulator);
   workbench.setVisible(allowSimulator);
   dockedScale.setScalar(1.0);
+  lastAnchorNormal.set(0, 1, 0);
+  lastAnchorScale = 1.0;
 
-  const pose = getSimCameraPose(isWall);
+  const pose = getSimCameraPose();
   camera.fov = pose.fov;
   camera.near = 0.2;
   camera.far = 55;
   camera.updateProjectionMatrix();
   controls.enabled = !(appState.bringVisorToUser || appState.sensorInspectActive);
 
-  if (!isWall) {
-    wallBackdrop.visible = false;
-    workbench.group.position.set(0, 0, 0);
-    workbench.group.rotation.set(0, 0, 0);
-    workbench.group.updateMatrixWorld(true);
+  workbench.group.position.set(0, 0, 0);
+  workbench.group.rotation.set(0, 0, 0);
+  workbench.group.updateMatrixWorld(true);
 
-    const anchorWorld = workbench.heroAnchorLocal.clone();
-    workbench.group.localToWorld(anchorWorld);
+  const anchorWorld = workbench.heroAnchorLocal.clone();
+  workbench.group.localToWorld(anchorWorld);
+  lastAnchorPos.copy(anchorWorld);
 
-    dockedPos.set(anchorWorld.x - 0.15, 1.48, anchorWorld.z + 0.15);
-    dockedQuat.setFromEuler(new THREE.Euler(0, -0.28, 0));
+  dockedPos.set(anchorWorld.x - 0.15, 1.48, anchorWorld.z + 0.15);
+  dockedQuat.setFromEuler(new THREE.Euler(0, -0.28, 0));
 
-    if (animateViewerCam) {
-      glideViewerCameraTo(pose.pos, pose.target);
-    }
-  } else {
-    wallBackdrop.visible = true;
-    workbench.group.position.set(0, 2.35, -1.60);
-    workbench.group.rotation.set(Math.PI * 0.5, 0, 0);
-    workbench.group.updateMatrixWorld(true);
-
-    const anchorWorld = workbench.heroAnchorLocal.clone();
-    workbench.group.localToWorld(anchorWorld);
-
-    dockedPos.set(anchorWorld.x - 0.26, anchorWorld.y - 0.12, anchorWorld.z + 1.45);
-    dockedQuat.setFromEuler(new THREE.Euler(0.02, -0.34, 0));
-
-    if (animateViewerCam) {
-      glideViewerCameraTo(pose.pos, pose.target);
-    }
+  if (animateViewerCam) {
+    glideViewerCameraTo(pose.pos, pose.target);
   }
+  syncArVisibilityState();
 }
 
 const _camForward = new THREE.Vector3();
@@ -461,10 +629,9 @@ function computeBroughtToViewerTransform(outPos, outQuat, outScale) {
   _camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
 
   if (appState.sensorInspectActive) {
-    // Frame front-on E-mount chamber & iridescent scaling CMOS wafer cleanly
-    const distForHeight = ((1.06 * userScaleFactor) / 0.44) / (2 * tanHalf);
-    const distForWidth = ((1.72 * userScaleFactor) / 0.86) / (2 * tanHalf * Math.max(0.35, camera.aspect));
-    const dist = Math.max(1.75, Math.max(distForHeight, distForWidth));
+    const distForHeight = ((1.10 * userScaleFactor) / 0.44) / (2 * tanHalf);
+    const distForWidth = ((1.82 * userScaleFactor) / 0.86) / (2 * tanHalf * Math.max(0.35, camera.aspect));
+    const dist = Math.max(1.85, Math.max(distForHeight, distForWidth));
 
     const upShift = 0.05 * (2 * dist * tanHalf);
     _desiredTargetWorld
@@ -508,7 +675,71 @@ function computeBroughtToViewerTransform(outPos, outQuat, outScale) {
   visorScrimMesh.quaternion.copy(camera.quaternion);
 }
 
-// --- 5. Mobile-First Bottom Tabbed Drawer & Native Popover ---
+// --- 6. Live Luma Histogram Renderer (Top Camera Slate) ---
+const SCENE_TONAL_PROFILES = [
+  // Preset 0: Macro Joaninha (rich mid-high bokeh)
+  { c1: 0.36, w1: 0.14, a1: 0.55, c2: 0.64, w2: 0.16, a2: 0.92 },
+  // Preset 1: Médio Skatista (high-contrast urban bimodal)
+  { c1: 0.24, w1: 0.11, a1: 0.85, c2: 0.72, w2: 0.15, a2: 0.78 },
+  // Preset 2: Paisagem Alpes (deep shadow valley + crisp sky peak)
+  { c1: 0.20, w1: 0.12, a1: 0.72, c2: 0.78, w2: 0.13, a2: 0.96 }
+];
+
+function renderLumaHistogram(evStops, isoNorm, presetIdx, autoEV) {
+  if (!histCtx) return;
+  const w = histCanvas.width;
+  const h = histCanvas.height;
+  const effectiveEV = autoEV ? 0 : evStops;
+  const shift = effectiveEV * 0.115;
+  const prof = SCENE_TONAL_PROFILES[presetIdx] || SCENE_TONAL_PROFILES[0];
+
+  histCtx.clearRect(0, 0, w, h);
+
+  // Subtle camera quarter-stop graticule lines
+  histCtx.strokeStyle = 'rgba(255,255,255,0.10)';
+  histCtx.lineWidth = 1;
+  [w * 0.25, w * 0.5, w * 0.75].forEach((gx) => {
+    histCtx.beginPath();
+    histCtx.moveTo(Math.round(gx) + 0.5, 0);
+    histCtx.lineTo(Math.round(gx) + 0.5, h);
+    histCtx.stroke();
+  });
+
+  const bins = 30;
+  const barW = w / bins;
+  const clipOver = effectiveEV > 1.5;
+  const clipUnder = effectiveEV < -1.5;
+
+  for (let i = 0; i < bins; i++) {
+    const xNorm = i / (bins - 1);
+    const d1 = (xNorm - (prof.c1 + shift)) / (prof.w1 + isoNorm * 0.04);
+    const d2 = (xNorm - (prof.c2 + shift)) / (prof.w2 + isoNorm * 0.04);
+
+    let mag = prof.a1 * Math.exp(-d1 * d1) + prof.a2 * Math.exp(-d2 * d2) + isoNorm * 0.10;
+
+    // Pile clipped edge energy cleanly when pushed past ±1.5 EV
+    if (i >= bins - 2 && shift > 0.05) {
+      mag += Math.min(0.9, shift * 2.1);
+    } else if (i <= 1 && shift < -0.05) {
+      mag += Math.min(0.9, -shift * 2.1);
+    }
+
+    const barH = Math.max(1.5, Math.min(h - 2, mag * (h - 3)));
+    const bx = i * barW;
+    const by = h - barH;
+
+    if (clipOver && i >= bins - 2) {
+      histCtx.fillStyle = '#fb7185';
+    } else if (clipUnder && i <= 1) {
+      histCtx.fillStyle = '#38bdf8';
+    } else {
+      histCtx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+    }
+    histCtx.fillRect(bx, by, Math.max(1, barW - 0.5), barH);
+  }
+}
+
+// --- 7. Bottom Tabbed Control Deck & Native Popover ---
 let activeTabName = null;
 
 function closeOptionsPopover() {
@@ -595,6 +826,7 @@ function openDeckTab(tabName) {
 
 dockTabs.forEach((tab) => {
   tab.addEventListener('click', () => {
+    hapticTick(5);
     const target = tab.dataset.tab;
     if (activeTabName === target) {
       closeDeckDrawer();
@@ -624,7 +856,7 @@ if (!Object.hasOwn(HTMLElement.prototype, 'focusGroup')) {
   });
 }
 
-// --- 6. Exposure Triangle Joystick Coupling ---
+// --- 8. Exposure Triangle Joystick Coupling ---
 function applyTriangleJoystickWeights({ wA, wS, wI }) {
   const rec = PRESETS[appState.presetIdx].recommended;
   const baseA = 1 - rec.apertureIdx / (APERTURES.length - 1);
@@ -648,7 +880,7 @@ const hudJoystick = new ExposureTriangleJoystick(joystickSvg, (weights) => {
   showToast(`Triângulo → ${APERTURES[appState.apertureIdx].label} · ${SHUTTERS[appState.shutterIdx].label}s · ${ISOS[appState.isoIdx].label}`);
 });
 
-// --- 7. UI Sync & Hints ---
+// --- 9. UI Sync, Live Histogram & Optical State Propagation ---
 function syncRangeCssVars(inputEl, valueText) {
   inputEl.style.setProperty('--attr-min', inputEl.min || '0');
   inputEl.style.setProperty('--attr-max', inputEl.max || '100');
@@ -665,15 +897,15 @@ function getApertureHint(f) {
 }
 
 function getShutterHint(seconds) {
-  if (seconds <= 1 / 1000) return 'Alta velocidade: congela o salto/ação, mas deixa entrar pouquíssima luz.';
+  if (seconds <= 1 / 1000) return 'Alta velocidade: congela a ação, mas deixa entrar pouquíssima luz.';
   if (seconds <= 1 / 125) return 'Velocidade intermediária equilibrada para fotos na mão.';
-  return 'Longa exposição: entra bastante luz e cria rastro de movimento / água sedosa.';
+  return 'Longa exposição: entra bastante luz e cria rastro de movimento.';
 }
 
 function getIsoHint(iso) {
-  if (iso <= 200) return 'ISO baixo: imagem limpa, mas escurece (subexpõe) se faltar luz na cena.';
+  if (iso <= 200) return 'ISO baixo: imagem limpa, mas escurece se faltar luz na cena.';
   if (iso <= 1600) return 'Sensibilidade equilibrada com ótimo alcance dinâmico.';
-  return 'ISO elevado: amplifica o brilho (pode estourar para branco) e gera ruído CMOS.';
+  return 'ISO elevado: amplifica o brilho (risco de estouro) e aumenta grão no CMOS.';
 }
 
 const SHORT_PRESET_NAMES = ['Macro', 'Médio', 'Paisagem'];
@@ -681,7 +913,7 @@ const SHORT_PRESET_NAMES = ['Macro', 'Médio', 'Paisagem'];
 function syncFocusControlsUI() {
   const isAnyFocus = appState.bringVisorToUser || appState.sensorInspectActive;
   btnBringVisor.setAttribute('aria-pressed', String(appState.bringVisorToUser));
-  btnBringVisor.textContent = appState.bringVisorToUser ? 'Voltar' : 'Visor';
+  btnBringVisor.textContent = appState.bringVisorToUser ? 'VOLTAR' : 'VISOR';
 
   btnInspectSensor.setAttribute('aria-pressed', String(appState.sensorInspectActive));
   btnQuickSensor.setAttribute('aria-pressed', String(appState.sensorInspectActive));
@@ -692,6 +924,7 @@ function syncFocusControlsUI() {
   if (appState.envMode === 'sim') {
     controls.enabled = !isAnyFocus;
   }
+  syncArVisibilityState();
 }
 
 function refreshAllUI() {
@@ -701,11 +934,12 @@ function refreshAllUI() {
   const shutter = SHUTTERS[appState.shutterIdx];
   const iso = ISOS[appState.isoIdx];
   const formatGuide = SENSOR_FORMATS[appState.formatIdx];
+  const isoNorm = appState.isoIdx / (ISOS.length - 1);
 
   sonyCamera.setLens(lens);
   sonyCamera.setAperture(aperture.f);
   sonyCamera.setSensorFormat(formatGuide);
-  sonyCamera.setIsoNorm(appState.isoIdx / (ISOS.length - 1));
+  sonyCamera.setIsoNorm(isoNorm);
 
   const evStops = vfEngine.applyState({
     preset,
@@ -723,8 +957,8 @@ function refreshAllUI() {
 
   const apNorm = 1 - appState.apertureIdx / (APERTURES.length - 1);
   const shNorm = appState.shutterIdx / (SHUTTERS.length - 1);
-  const isoNorm = appState.isoIdx / (ISOS.length - 1);
   hudJoystick.syncFromState(apNorm, shNorm, isoNorm, evStops, appState.autoEV);
+  renderLumaHistogram(evStops, isoNorm, appState.presetIdx, appState.autoEV);
 
   const eqMm = computeEquivalentMm(lens.mm, formatGuide);
 
@@ -766,13 +1000,12 @@ function refreshAllUI() {
 
   selectFormat.value = String(appState.formatIdx);
   descFormat.textContent = formatGuide.desc;
-  sensorMetaBadge.textContent = `${formatGuide.dimLabel} · Corte ${formatGuide.cropFactor.toFixed(2)}× · Eq. ${eqMm}mm`;
+  sensorMetaBadge.textContent = `${formatGuide.dimLabel} · ${formatGuide.cropFactor.toFixed(2)}× · Eq. ${eqMm}mm`;
 
   document.querySelectorAll('[data-sensor-mode]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.sensorMode === appState.sensorCropMode);
   });
 
-  // Compact Bottom Tab Telemetry (keep CENA concise so shutter + collapse buttons never crowd 390px)
   telPreset.textContent = SHORT_PRESET_NAMES[appState.presetIdx] || 'Cena';
   telLens.textContent = `${lens.mm}mm`;
   telExposureCompact.textContent = `${aperture.label} · ${shutter.label}`;
@@ -823,7 +1056,7 @@ function refreshAllUI() {
   });
 }
 
-// --- 8. Control Listeners ---
+// --- 10. Control Listeners ---
 sliderLens.addEventListener('input', () => {
   appState.focalMm = sliderToFocalMm(sliderLens.value);
   refreshAllUI();
@@ -831,6 +1064,7 @@ sliderLens.addEventListener('input', () => {
 
 document.querySelectorAll('.mini-pill').forEach((pill) => {
   pill.addEventListener('click', () => {
+    hapticTick(8);
     appState.focalMm = Number(pill.dataset.mm);
     refreshAllUI();
     showToast(`Objetiva: ${evaluateFocalSpec(appState.focalMm).label}`);
@@ -840,12 +1074,14 @@ document.querySelectorAll('.mini-pill').forEach((pill) => {
 sliderAperture.addEventListener('input', () => {
   lastTouchedExposure = 'aperture';
   appState.apertureIdx = Number(sliderAperture.value);
+  hapticTick(6);
   refreshAllUI();
 });
 
 sliderShutter.addEventListener('input', () => {
   lastTouchedExposure = 'shutter';
   appState.shutterIdx = Number(sliderShutter.value);
+  hapticTick(6);
   refreshAllUI();
   if (appState.sensorInspectActive) {
     sonyCamera.triggerShutterCurtain(SHUTTERS[appState.shutterIdx].seconds);
@@ -855,11 +1091,13 @@ sliderShutter.addEventListener('input', () => {
 sliderIso.addEventListener('input', () => {
   lastTouchedExposure = 'iso';
   appState.isoIdx = Number(sliderIso.value);
+  hapticTick(6);
   refreshAllUI();
 });
 
 selectFormat.addEventListener('change', () => {
   appState.formatIdx = Number(selectFormat.value);
+  hapticTick(8);
   refreshAllUI();
   const fmt = SENSOR_FORMATS[appState.formatIdx];
   showToast(`Sensor: ${fmt.shortLabel} (${fmt.dimLabel}, corte ${fmt.cropFactor.toFixed(2)}×)`);
@@ -867,14 +1105,15 @@ selectFormat.addEventListener('change', () => {
 
 document.querySelectorAll('[data-sensor-mode]').forEach((btn) => {
   btn.addEventListener('click', () => {
+    hapticTick(7);
     appState.sensorCropMode = btn.dataset.sensorMode;
     if (appState.formatIdx === 0) {
-      appState.formatIdx = 5; // Jump from "Visor Limpo" to 4/3" for instant comparison feedback
+      appState.formatIdx = 5;
     }
     refreshAllUI();
     showToast(
       appState.sensorCropMode === 'fill'
-        ? `Recorte real preenchido ativo (${SENSOR_FORMATS[appState.formatIdx].shortLabel}).`
+        ? `Recorte real ativo (${SENSOR_FORMATS[appState.formatIdx].shortLabel}).`
         : `Moldura comparativa ativa (${SENSOR_FORMATS[appState.formatIdx].shortLabel}).`
     );
   });
@@ -882,6 +1121,7 @@ document.querySelectorAll('[data-sensor-mode]').forEach((btn) => {
 
 document.querySelectorAll('.preset-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
+    hapticTick(8);
     appState.presetIdx = Number(btn.dataset.preset);
     const rec = PRESETS[appState.presetIdx].recommended;
     appState.focalMm = rec.focalMm;
@@ -898,6 +1138,7 @@ function restorePresetBalance() {
   appState.apertureIdx = rec.apertureIdx;
   appState.shutterIdx = rec.shutterIdx;
   appState.isoIdx = rec.isoIdx;
+  hapticTick(8);
   refreshAllUI();
   closeOptionsPopover();
   showToast('Exposição equilibrada (±0.0 EV) restaurada.');
@@ -914,17 +1155,46 @@ function toggleAutoEvState() {
   labelToggleEv.textContent = label;
   btnDrawerEv.setAttribute('aria-pressed', String(appState.autoEV));
   btnDrawerEv.textContent = label;
+
+  btnTopMode.setAttribute('aria-pressed', String(appState.autoEV));
+  btnTopMode.textContent = appState.autoEV ? 'A' : 'M';
+  btnTopMode.setAttribute('aria-label', appState.autoEV ? 'Modo de exposição: Auto-EV' : 'Modo de exposição: Manual M');
+
+  hapticTick(8);
   refreshAllUI();
   closeOptionsPopover();
   showToast(
     appState.autoEV
-      ? 'Auto-EV ativo: brilho travado para comparar zoom ou sensor.'
-      : 'Modo Manual (M): ISO, obturador e abertura alteram a luz real!'
+      ? 'Auto-EV ativo: brilho estabilizado para comparar zoom ou sensor.'
+      : 'Modo Manual (M): ISO, obturador e abertura alteram a exposição real.'
   );
 }
 
+btnTopMode.addEventListener('click', toggleAutoEvState);
 btnToggleEv.addEventListener('click', toggleAutoEvState);
 btnDrawerEv.addEventListener('click', toggleAutoEvState);
+
+function toggleGridState() {
+  appState.gridVisible = !appState.gridVisible;
+  vfThirdsGrid.classList.toggle('is-grid-on', appState.gridVisible);
+  btnToggleGrid.setAttribute('aria-pressed', String(appState.gridVisible));
+  labelToggleGrid.textContent = appState.gridVisible ? 'Ativa' : 'Oculta';
+  hapticTick(6);
+  closeOptionsPopover();
+  showToast(appState.gridVisible ? 'Grade Regra dos Terços ativada.' : 'Grade ocultada.');
+}
+
+btnToggleGrid.addEventListener('click', toggleGridState);
+
+btnReplayEmergence.addEventListener('click', () => {
+  closeOptionsPopover();
+  if (!allowSimulator) return;
+  if (appState.bringVisorToUser || appState.sensorInspectActive) {
+    exitFocusMode();
+  }
+  startCameraEmergence();
+  showToast('Animação de aparição da Sony α6700 executada.');
+});
 
 function toggleLcdFoldState() {
   const folded = sonyCamera.toggleLcdFold();
@@ -933,11 +1203,12 @@ function toggleLcdFoldState() {
   labelFlipLcd.textContent = label;
   btnQuickLcd.setAttribute('aria-pressed', String(folded));
   btnQuickLcd.textContent = label;
+  hapticTick(7);
   closeOptionsPopover();
   showToast(
     folded
       ? 'LCD articulado encaixado rente às costas da câmera.'
-      : 'LCD articulado aberto na lateral da Sony A6700.'
+      : 'LCD articulado aberto na lateral da Sony α6700.'
   );
 }
 
@@ -945,6 +1216,10 @@ btnFlipLcd.addEventListener('click', toggleLcdFoldState);
 btnQuickLcd.addEventListener('click', toggleLcdFoldState);
 
 function setBringVisor(active) {
+  if (active && appState.envMode === 'ar' && !appState.arTargetLocked) {
+    showToast('Aponte a câmera para o infográfico impresso para revelar a Sony α6700 primeiro.');
+    return;
+  }
   if (active) {
     appState.sensorInspectActive = false;
     sonyCamera.setSensorInspect(false);
@@ -956,15 +1231,20 @@ function setBringVisor(active) {
   }
   appState.bringVisorToUser = active;
   syncFocusControlsUI();
+  hapticTick(8);
 
   showToast(
     active
       ? 'Visor em foco! Arraste para girar a câmera ou use pinça para escalar.'
-      : 'A Sony A6700 voltou a flutuar sobre o infográfico.'
+      : 'A Sony α6700 voltou para sobre o infográfico.'
   );
 }
 
 function setSensorInspect(active) {
+  if (active && appState.envMode === 'ar' && !appState.arTargetLocked) {
+    showToast('Aponte a câmera para o infográfico impresso para revelar a Sony α6700 primeiro.');
+    return;
+  }
   if (active) {
     appState.bringVisorToUser = false;
     inspectYawOffset = 0;
@@ -976,10 +1256,11 @@ function setSensorInspect(active) {
   appState.sensorInspectActive = active;
   sonyCamera.setSensorInspect(active);
   syncFocusControlsUI();
+  hapticTick(8);
 
   if (active) {
     const fmt = SENSOR_FORMATS[appState.formatIdx];
-    showToast(`Lente desmontada! Sensor ${fmt.shortLabel} (${fmt.dimLabel}) — arraste para ver o brilho no silício.`);
+    showToast(`Objetiva desmontada! Sensor ${fmt.shortLabel} (${fmt.dimLabel}) — arraste para girar.`);
   } else {
     showToast('Objetiva encaixada novamente na baioneta E-mount.');
   }
@@ -990,7 +1271,7 @@ function exitFocusMode() {
   appState.sensorInspectActive = false;
   sonyCamera.setSensorInspect(false);
   syncFocusControlsUI();
-  showToast('A Sony A6700 voltou a flutuar sobre o infográfico.');
+  showToast('A Sony α6700 voltou para sobre o infográfico.');
 }
 
 btnBringVisor.addEventListener('click', () => {
@@ -1017,6 +1298,7 @@ btnShutterClick.addEventListener('click', () => {
   const iso = ISOS[appState.isoIdx];
   const formatGuide = SENSOR_FORMATS[appState.formatIdx];
 
+  hapticTick(16);
   vfEngine.triggerShutterFlash(shutter.seconds);
   sonyCamera.triggerShutterCurtain(shutter.seconds);
 
@@ -1037,20 +1319,9 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-btnSurfaceOrient.addEventListener('click', () => {
-  appState.surfaceOrientation = appState.surfaceOrientation === 'table' ? 'wall' : 'table';
-  applyEnvironmentLayout(true);
-  closeOptionsPopover();
-  showToast(
-    appState.surfaceOrientation === 'wall'
-      ? 'Posição: Parede (Simulado) — folha vertical.'
-      : 'Posição: Mesa (Simulado) — folha horizontal.'
-  );
-});
-
-// --- 9. Environment Modes: Infográfico 3D ('sim') vs Câmera AR MindAR ('ar') ---
+// --- 11. Environment Modes: Local 3D Simulator vs Live MindAR Camera ---
 async function setEnvMode(mode) {
-  if (!allowSimulator && mode !== 'ar') return;
+  if (!allowSimulator && mode !== 'ar') return { ok: false };
   appState.envMode = mode;
   document.querySelectorAll('[data-env]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.env === mode);
@@ -1059,17 +1330,31 @@ async function setEnvMode(mode) {
   if (mode !== 'ar') {
     arTracker.stop();
     appState.arTargetLocked = false;
+    pendingArEmergence = false;
     arScanReticle.setAttribute('hidden', '');
+    arScanReticle.classList.remove('is-locked');
     applyEnvironmentLayout(true);
     showToast('Modo 3D: toque na câmera para o visor ou em CMOS para ver o sensor.');
-    return;
+    return { ok: true };
   }
 
   closeDeckDrawer();
-  arScanReticle.removeAttribute('hidden');
-  await enableGyroAutoOrientation();
+  exitFocusMode();
+  appState.arTargetLocked = false;
+  syncArVisibilityState();
   applyEnvironmentLayout(false);
-  await arTracker.start('./assets/infografico.mind');
+
+  await enableGyroLevel();
+  const result = await arTracker.start('./assets/infografico.mind');
+  if (!result.ok) {
+    arScanReticle.setAttribute('hidden', '');
+    return result;
+  }
+
+  reticleHint.textContent = 'AF-C · APONTE PARA O INFOGRÁFICO';
+  arScanReticle.classList.remove('is-locked');
+  arScanReticle.removeAttribute('hidden');
+  return { ok: true };
 }
 
 document.querySelectorAll('[data-env]').forEach((btn) => {
@@ -1077,15 +1362,31 @@ document.querySelectorAll('[data-env]').forEach((btn) => {
 });
 
 btnStartArGate.addEventListener('click', async () => {
-  arLaunchGate.setAttribute('hidden', '');
-  await setEnvMode('ar');
+  // Trigger immersive fullscreen inside synchronous click handler before awaits
+  requestImmersiveFullscreen({ force: true });
+  hapticTick(10);
+
+  btnStartArGate.disabled = true;
+  btnStartArGate.textContent = 'Solicitando Câmera...';
+  gatePermissionError.setAttribute('hidden', '');
+
+  const res = await setEnvMode('ar');
+  btnStartArGate.disabled = false;
+
+  if (res.ok) {
+    arLaunchGate.setAttribute('hidden', '');
+  } else {
+    gatePermissionError.textContent = res.message || 'Não foi possível acessar a câmera.';
+    gatePermissionError.removeAttribute('hidden');
+    btnStartArGate.textContent = 'Tentar Novamente';
+  }
 });
 
 btnGateGuide.addEventListener('click', () => {
   arInfoDialog.showModal();
 });
 
-// --- 10. Native Dialog + Light-Dismiss Fallback ---
+// --- 12. Native Dialog + Light-Dismiss Fallback ---
 btnArGuide.addEventListener('click', () => {
   closeOptionsPopover();
   arInfoDialog.showModal();
@@ -1106,7 +1407,7 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
   });
 }
 
-// --- 11. Direct 3-Gesture Camera Interaction + Infographic Vector Hit-Testing ---
+// --- 13. Direct 3-Gesture Camera Interaction + Infographic Vector Hit-Testing ---
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 let downPos = { x: 0, y: 0 };
@@ -1127,6 +1428,7 @@ function setRayFromClient(clientX, clientY) {
 }
 
 function hitsSonyCamera(clientX, clientY) {
+  if (!sonyCamera.root.visible) return false;
   setRayFromClient(clientX, clientY);
   return raycaster.intersectObject(sonyCamera.root, true).length > 0;
 }
@@ -1221,7 +1523,7 @@ canvas.addEventListener('pointermove', (e) => {
     if (lastPinchDist && lastPinchDist > 10) {
       const ratio = dist / lastPinchDist;
       userScaleFactor = Math.max(0.55, Math.min(2.15, userScaleFactor * ratio));
-      showToast(`Escala da Sony A6700: ${Math.round(userScaleFactor * 100)}%`);
+      showToast(`Escala da Sony α6700: ${Math.round(userScaleFactor * 100)}%`);
     }
     lastPinchDist = dist;
     return;
@@ -1334,28 +1636,34 @@ canvas.addEventListener('pointercancel', (e) => {
   }
 });
 
-// --- 12. Resize, Environment Boot & Render Loop ---
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+// --- 14. Resize, Environment Boot & Render Loop ---
+function handleViewportResize() {
+  const vw = window.visualViewport?.width ?? window.innerWidth;
+  const vh = window.visualViewport?.height ?? window.innerHeight;
+  camera.aspect = vw / Math.max(1, vh);
   if (appState.envMode === 'sim') {
     camera.fov = camera.aspect < 0.85 ? 48 : 42;
   }
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(vw, vh);
   if (appState.envMode === 'ar') {
     arTracker.syncProjection();
   }
-});
+}
+
+window.addEventListener('resize', handleViewportResize);
+window.visualViewport?.addEventListener('resize', handleViewportResize);
 
 if (!allowSimulator) {
   envSwitch.setAttribute('hidden', '');
+  btnReplayEmergence.setAttribute('hidden', '');
   arCamBadge.removeAttribute('hidden');
-  btnSurfaceOrient.hidden = true;
   arLaunchGate.removeAttribute('hidden');
 } else {
   arLaunchGate.setAttribute('hidden', '');
   arCamBadge.setAttribute('hidden', '');
   envSwitch.removeAttribute('hidden');
+  btnReplayEmergence.removeAttribute('hidden');
 }
 
 applyEnvironmentLayout(false);
@@ -1364,16 +1672,21 @@ sonyCamera.root.quaternion.copy(dockedQuat);
 syncFocusControlsUI();
 refreshAllUI();
 
-if (!allowSimulator || window.matchMedia('(max-width: 767px)').matches) {
-  closeDeckDrawer();
+if (allowSimulator) {
+  startCameraEmergence();
+  if (window.matchMedia('(max-width: 767px)').matches) {
+    closeDeckDrawer();
+  } else {
+    openDeckTab('lens');
+  }
 } else {
-  openDeckTab('lens');
+  closeDeckDrawer();
 }
 
 showToast(
   allowSimulator
-    ? 'Toque na A6700 para o visor, em CMOS para ver o sensor, ou no botão disparador.'
-    : 'Toque em Iniciar Câmera AR e aponte para o infográfico impresso.'
+    ? 'Toque na α6700 para o visor, em CMOS para desmontar a lente, ou no disparador.'
+    : 'Permita a câmera e aponte para o infográfico impresso.'
 );
 
 const clock = new THREE.Clock();
@@ -1405,6 +1718,7 @@ function animate() {
 
   const flyLerp = Math.min(1, dt * 8.5);
   if (isAnyFocus) {
+    emergenceAnim = null;
     computeBroughtToViewerTransform(_targetCamPos, _targetCamQuat, _targetCamScale);
     sonyCamera.root.position.lerp(_targetCamPos, flyLerp);
     sonyCamera.root.quaternion.slerp(_targetCamQuat, flyLerp);
@@ -1412,17 +1726,29 @@ function animate() {
 
     visorScrimMesh.visible = true;
     visorScrimMat.opacity += (0.72 - visorScrimMat.opacity) * flyLerp;
+  } else if (emergenceAnim) {
+    emergenceAnim.progress = Math.min(1.0, emergenceAnim.progress + dt / emergenceAnim.duration);
+    const t = emergenceAnim.progress;
+    const liftEase = 1 - Math.pow(1 - t, 3);
+    const backOut = 1 + 2.1 * Math.pow(t - 1, 3) + 1.1 * Math.pow(t - 1, 2);
+    const sFactor = 0.14 + (backOut - 0.14) * liftEase;
+
+    sonyCamera.root.position.lerpVectors(lastAnchorPos, dockedPos, liftEase);
+    _inspectQuat.setFromEuler(new THREE.Euler(inspectPitchOffset, inspectYawOffset, 0, 'YXZ'));
+    _targetCamQuat.copy(dockedQuat).multiply(_inspectQuat);
+    sonyCamera.root.quaternion.slerp(_targetCamQuat, Math.max(0.25, liftEase));
+    sonyCamera.root.scale.copy(dockedScale).multiplyScalar(sFactor * userScaleFactor);
+
+    visorScrimMat.opacity += (0.0 - visorScrimMat.opacity) * flyLerp;
+    visorScrimMesh.visible = visorScrimMat.opacity > 0.01;
+
+    if (t >= 1.0) {
+      emergenceAnim = null;
+    }
   } else {
     _targetCamPos.copy(dockedPos);
-    if (appState.envMode === 'sim') {
-      if (appState.surfaceOrientation === 'table') {
-        _targetCamPos.y += Math.sin(elapsed * 1.8) * 0.04;
-      } else {
-        _targetCamPos.z += Math.sin(elapsed * 1.8) * 0.04;
-      }
-    } else {
-      _targetCamPos.y += Math.sin(elapsed * 1.8) * 0.025;
-    }
+    const bobAmp = appState.envMode === 'sim' ? 0.04 : 0.025 * lastAnchorScale;
+    _targetCamPos.addScaledVector(lastAnchorNormal, Math.sin(elapsed * 1.8) * bobAmp);
 
     _inspectQuat.setFromEuler(new THREE.Euler(inspectPitchOffset, inspectYawOffset, 0, 'YXZ'));
     _targetCamQuat.copy(dockedQuat).multiply(_inspectQuat);
@@ -1437,7 +1763,7 @@ function animate() {
     visorScrimMesh.visible = visorScrimMat.opacity > 0.01;
   }
 
-  workbench.update(elapsed);
+  workbench.update(elapsed, dt);
   renderer.setClearColor(0x000000, 0.0);
   vfEngine.render(renderer, dt, elapsed);
   renderer.render(scene, camera);

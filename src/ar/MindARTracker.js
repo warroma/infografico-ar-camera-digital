@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Lightweight MindAR Image Tracking wrapper using a single shared Three.js WebGLRenderer.
- * Lazy-loads the MindAR Controller only when the user enters "Câmera AR" mode.
+ * Returns structured permission/initialization results for explicit user feedback.
  */
 export class MindARTracker {
   constructor({ videoEl, camera, onTargetFound, onTargetLost, onMatrixUpdate, onStatus }) {
@@ -21,22 +21,46 @@ export class MindARTracker {
   }
 
   async start(targetMindUrl = './assets/infografico.mind') {
-    if (this.isRunning) return true;
+    if (this.isRunning) return { ok: true };
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      this.onStatus?.('Câmera bloqueada sem HTTPS. Abra esta experiência por um endereço HTTPS (como o GitHub Pages).');
-      return false;
+      const message = 'Acesso à câmera requer conexão segura (HTTPS). Abra pelo endereço oficial.';
+      this.onStatus?.(message);
+      return { ok: false, reason: 'no-https', message };
     }
 
-    this.onStatus?.('Abrindo câmera traseira...');
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: { ideal: 'environment' },
-        width: { ideal: 1280 },
-        height: { ideal: 720 }
-      },
-      audio: false
-    });
+    this.onStatus?.('Solicitando acesso à câmera traseira...');
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
+    } catch (err) {
+      const name = err?.name || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        const message = 'Permissão de câmera negada. Libere o acesso à câmera nas configurações do navegador e toque em Tentar Novamente.';
+        this.onStatus?.(message);
+        return { ok: false, reason: 'denied', message };
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
+        const message = 'Nenhuma câmera traseira compatível foi encontrada neste dispositivo.';
+        this.onStatus?.(message);
+        return { ok: false, reason: 'no-camera', message };
+      }
+      if (name === 'NotReadableError' || name === 'AbortError') {
+        const message = 'A câmera está ocupada por outro aplicativo. Feche outros apps e tente novamente.';
+        this.onStatus?.(message);
+        return { ok: false, reason: 'busy', message };
+      }
+      const message = 'Não foi possível iniciar a câmera AR. Verifique as permissões e tente novamente.';
+      this.onStatus?.(message);
+      return { ok: false, reason: 'error', message };
+    }
 
     this.stream = stream;
     this.videoEl.srcObject = stream;
@@ -55,7 +79,7 @@ export class MindARTracker {
     this.videoEl.setAttribute('height', this.videoEl.videoHeight);
 
     try {
-      this.onStatus?.('Carregando rastreador óptico MindAR...');
+      this.onStatus?.('Calibrando rastreador óptico MindAR...');
       const { Controller } = await import('../vendor/mindar/mindar-image.prod.js');
 
       this.controller = new Controller({
@@ -95,13 +119,14 @@ export class MindARTracker {
       await this.controller.dummyRun(this.videoEl);
       this.controller.processVideo(this.videoEl);
       this.isRunning = true;
-      this.onStatus?.('Aponte a câmera para a Prancheta 1 cópia no monitor ou papel!');
-      return true;
+      this.onStatus?.('Aponte a câmera para o infográfico Luz, Câmera, Ação.');
+      return { ok: true };
     } catch (err) {
-      console.warn('MindAR fallback to free AR camera:', err);
-      this.isRunning = true;
-      this.onStatus?.('Câmera AR ativa (modo livre). Aponte para o ambiente ou toque em "Trazer Visor".');
-      return true;
+      console.warn('MindAR tracker initialization error:', err);
+      this.stop();
+      const message = 'Falha ao carregar o rastreador do infográfico. Recarregue a página para tentar novamente.';
+      this.onStatus?.(message);
+      return { ok: false, reason: 'tracker-error', message };
     }
   }
 
@@ -125,7 +150,6 @@ export class MindARTracker {
     const far = proj[14] / (proj[10] + 1);
 
     this.camera.fov = fov;
-    // Balanced near/far (0.2..800) prevents both near-plane clipping AND mobile Z-fighting flicker!
     this.camera.near = 0.2;
     this.camera.far = Math.min(2000, Math.max(400, far));
     this.camera.aspect = viewAspect;
