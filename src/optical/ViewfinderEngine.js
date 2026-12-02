@@ -168,7 +168,7 @@ const FRAG_SHADER = /* glsl */ `
     if (uSensorAspect < 1.45) {
       float halfW = (uSensorAspect / 1.5) * 0.5;
       float edgeMask = step(abs(vUv.x - 0.5), halfW);
-      exposedSrgb = mix(vec3(0.025, 0.03, 0.045), exposedSrgb, edgeMask);
+      exposedSrgb = mix(vec3(0.02, 0.02, 0.022), exposedSrgb, edgeMask);
     }
 
     // 7. Composite Sony A6700 OSD + Sensor Crop Guide overlay
@@ -356,7 +356,7 @@ export class ViewfinderEngine {
         const gy = (H - gh) * 0.49;
 
         ctx.save();
-        ctx.fillStyle = 'rgba(5, 7, 12, 0.58)';
+        ctx.fillStyle = 'rgba(6, 6, 7, 0.58)';
         ctx.beginPath();
         ctx.rect(0, 0, W, H);
         ctx.rect(gx, gy, gw, gh);
@@ -367,19 +367,19 @@ export class ViewfinderEngine {
           const natH = natW / 1.5;
           const nx = (W - natW) * 0.5;
           const ny = (H - natH) * 0.49;
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+          ctx.strokeStyle = 'rgba(244, 244, 242, 0.34)';
           ctx.setLineDash([6, 6]);
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.4;
           ctx.strokeRect(nx, ny, natW, natH);
           ctx.setLineDash([]);
         }
 
-        ctx.strokeStyle = formatGuide.isNative ? '#f97316' : '#38bdf8';
-        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = formatGuide.isNative ? '#f4f4f2' : 'rgba(244, 244, 242, 0.85)';
+        ctx.lineWidth = 2.0;
         ctx.strokeRect(gx, gy, gw, gh);
 
-        const cLen = Math.min(20, gw * 0.18);
-        ctx.lineWidth = 4;
+        const cLen = Math.min(18, gw * 0.16);
+        ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.moveTo(gx, gy + cLen); ctx.lineTo(gx, gy); ctx.lineTo(gx + cLen, gy);
         ctx.moveTo(gx + gw - cLen, gy); ctx.lineTo(gx + gw, gy); ctx.lineTo(gx + gw, gy + cLen);
@@ -387,35 +387,41 @@ export class ViewfinderEngine {
         ctx.moveTo(gx + gw - cLen, gy + gh); ctx.lineTo(gx + gw, gy + gh); ctx.lineTo(gx + gw, gy + gh - cLen);
         ctx.stroke();
 
-        ctx.font = '700 15px ui-monospace, SFMono-Regular, Consolas, monospace';
-        const badgeTxt = `FORMATO: ${formatGuide.shortLabel.toUpperCase()} (${formatGuide.dimLabel}) · EQ ${eqMm}mm`;
+        ctx.font = '700 14px ui-monospace, SFMono-Regular, Consolas, monospace';
+        const badgeTxt = `${formatGuide.shortLabel.toUpperCase()} (${formatGuide.dimLabel}) · EQ ${eqMm}mm`;
         const tw = ctx.measureText(badgeTxt).width + 18;
-        ctx.fillStyle = formatGuide.isNative ? 'rgba(249, 115, 22, 0.92)' : 'rgba(14, 116, 144, 0.92)';
-        const labelY = Math.max(50, gy - 28);
-        ctx.fillRect(gx, labelY, tw, 24);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(badgeTxt, gx + 9, labelY + 17);
+        ctx.fillStyle = 'rgba(9, 9, 10, 0.90)';
+        const labelY = Math.max(50, gy - 26);
+        ctx.fillRect(gx, labelY, tw, 22);
+        ctx.strokeStyle = 'rgba(244, 244, 242, 0.48)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(gx, labelY, tw, 22);
+        ctx.fillStyle = '#f4f4f2';
+        ctx.fillText(badgeTxt, gx + 9, labelY + 15.5);
         ctx.restore();
       } else {
         ctx.save();
         if (formatGuide.aspect < 1.45) {
           const activeW = W * (formatGuide.aspect / 1.5);
           const barX = (W - activeW) * 0.5;
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = 'rgba(244, 244, 242, 0.42)';
+          ctx.lineWidth = 1.2;
           ctx.beginPath();
           ctx.moveTo(barX, 46); ctx.lineTo(barX, H - 56);
           ctx.moveTo(W - barX, 46); ctx.lineTo(W - barX, H - 56);
           ctx.stroke();
         }
         ctx.font = '700 14px ui-monospace, SFMono-Regular, Consolas, monospace';
-        const badgeTxt = `RECORTE REAL · ${formatGuide.shortLabel.toUpperCase()} (${formatGuide.cropFactor.toFixed(1)}×) · EQ ${eqMm}mm`;
+        const badgeTxt = `RECORTE · ${formatGuide.shortLabel.toUpperCase()} (${formatGuide.cropFactor.toFixed(1)}×) · EQ ${eqMm}mm`;
         const tw = ctx.measureText(badgeTxt).width + 18;
         const bx = W - tw - 16;
-        ctx.fillStyle = formatGuide.isNative ? 'rgba(249, 115, 22, 0.90)' : 'rgba(14, 116, 144, 0.90)';
-        ctx.fillRect(bx, 56, tw, 24);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(badgeTxt, bx + 9, 73);
+        ctx.fillStyle = 'rgba(9, 9, 10, 0.90)';
+        ctx.fillRect(bx, 56, tw, 22);
+        ctx.strokeStyle = 'rgba(244, 244, 242, 0.48)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, 56, tw, 22);
+        ctx.fillStyle = '#f4f4f2';
+        ctx.fillText(badgeTxt, bx + 9, 71.5);
         ctx.restore();
       }
     }
@@ -425,8 +431,8 @@ export class ViewfinderEngine {
       return;
     }
 
-    // 2. Rule-of-thirds grid + AF-C green focus box
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.13)';
+    // 2. Minimalist Rule-of-Thirds Grid + Monochrome AF Center Frame
+    ctx.strokeStyle = 'rgba(244, 244, 242, 0.14)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(W / 3, 46); ctx.lineTo(W / 3, H - 56);
@@ -435,12 +441,12 @@ export class ViewfinderEngine {
     ctx.moveTo(0, (2 * H) / 3); ctx.lineTo(W, (2 * H) / 3);
     ctx.stroke();
 
-    const afSize = 48;
+    const afSize = 46;
     const afX = W * 0.5 - afSize * 0.5;
     const afY = H * 0.49 - afSize * 0.5;
-    ctx.strokeStyle = '#4ade80';
-    ctx.lineWidth = 2.2;
-    const tick = 12;
+    ctx.strokeStyle = 'rgba(244, 244, 242, 0.88)';
+    ctx.lineWidth = 2.0;
+    const tick = 11;
     ctx.beginPath();
     ctx.moveTo(afX, afY + tick); ctx.lineTo(afX, afY); ctx.lineTo(afX + tick, afY);
     ctx.moveTo(afX + afSize - tick, afY); ctx.lineTo(afX + afSize, afY); ctx.lineTo(afX + afSize, afY + tick);
@@ -448,34 +454,43 @@ export class ViewfinderEngine {
     ctx.moveTo(afX + afSize - tick, afY + afSize); ctx.lineTo(afX + afSize, afY + afSize); ctx.lineTo(afX + afSize, afY + afSize - tick);
     ctx.stroke();
 
-    // 3. Top Sony Alpha Status Bar
-    ctx.fillStyle = 'rgba(7, 9, 14, 0.80)';
+    // 3. Top Editorial Monochrome Leica/Hasselblad Status Slate
+    ctx.fillStyle = 'rgba(9, 9, 10, 0.84)';
     ctx.fillRect(0, 0, W, 46);
 
-    ctx.fillStyle = autoEV ? '#2563eb' : '#f97316';
-    ctx.fillRect(14, 8, autoEV ? 96 : 42, 30);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 18px system-ui, -apple-system, sans-serif';
-    ctx.fillText(autoEV ? 'AUTO-EV' : 'M', autoEV ? 23 : 27, 29);
+    if (autoEV) {
+      ctx.strokeStyle = '#f4f4f2';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(14, 9, 88, 28);
+      ctx.fillStyle = '#f4f4f2';
+      ctx.font = '700 15px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.fillText('AUTO-EV', 23, 28);
+    } else {
+      ctx.fillStyle = '#f4f4f2';
+      ctx.fillRect(14, 9, 34, 28);
+      ctx.fillStyle = '#09090a';
+      ctx.font = '800 17px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.fillText('M', 26, 29);
+    }
 
-    ctx.font = '700 16px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(`AF-C · ${lens.mm}mm (EQ ${eqMm}mm)`, autoEV ? 120 : 68, 29);
+    ctx.font = '600 15px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = '#f4f4f2';
+    ctx.fillText(`${lens.mm}mm (EQ ${eqMm}mm)`, autoEV ? 114 : 62, 29);
 
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '600 14px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`${preset.planeBadge.split('·')[0].trim().toUpperCase()} · ${formatGuide?.shortLabel ?? 'APS-C'}`, W * 0.53, 28);
+    ctx.fillStyle = '#a1a1aa';
+    ctx.font = '600 14px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillText(`${preset.planeBadge.split('·')[0].trim().toUpperCase()} · ${formatGuide?.shortLabel ?? 'APS-C'}`, W * 0.52, 29);
 
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '700 15px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillText('RAW  96%', W - 104, 29);
+    ctx.fillStyle = '#f4f4f2';
+    ctx.font = '600 14px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillText('RAW  14B', W - 98, 29);
 
-    // 4. Bottom Sony Alpha Telemetry Strip
-    ctx.fillStyle = 'rgba(7, 9, 14, 0.86)';
+    // 4. Bottom Monochrome Telemetry Bar
+    ctx.fillStyle = 'rgba(9, 9, 10, 0.86)';
     ctx.fillRect(0, H - 56, W, 56);
 
-    ctx.font = '700 24px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 23px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = '#f4f4f2';
     ctx.fillText(shutter.label, 22, H - 19);
     ctx.fillText(`F${aperture.f}`, 158, H - 19);
 
@@ -485,19 +500,20 @@ export class ViewfinderEngine {
     const isUnder = !autoEV && rawStops < -1.5;
     const isOver = !autoEV && rawStops > 1.5;
 
-    ctx.fillStyle = isOver ? '#fb7185' : isUnder ? '#38bdf8' : '#fbbf24';
-    ctx.font = '700 20px ui-monospace, SFMono-Regular, Consolas, monospace';
-    ctx.fillText(`MM ${evStr} EV`, 288, H - 20);
+    ctx.fillStyle = isOver || isUnder ? '#f4f4f2' : '#d4d4d8';
+    ctx.font = '600 19px ui-monospace, SFMono-Regular, Consolas, monospace';
+    const clipTag = isOver ? ' ▲' : isUnder ? ' ▼' : '';
+    ctx.fillText(`MM ${evStr} EV${clipTag}`, 286, H - 20);
 
     // EV Meter Scale (-3 .. 0 .. +3)
-    const scaleX = 456;
-    const scaleW = 160;
+    const scaleX = 468;
+    const scaleW = 156;
     const scaleY = H - 26;
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(244,244,242,0.42)';
+    ctx.lineWidth = 1.5;
     for (let s = -3; s <= 3; s++) {
       const tx = scaleX + ((s + 3) / 6) * scaleW;
-      const th = s === 0 ? 12 : 7;
+      const th = s === 0 ? 12 : 6;
       ctx.beginPath();
       ctx.moveTo(tx, scaleY - th * 0.5);
       ctx.lineTo(tx, scaleY + th * 0.5);
@@ -505,16 +521,16 @@ export class ViewfinderEngine {
     }
     const markerNorm = (Math.max(-3, Math.min(3, clampedEV)) + 3) / 6;
     const mx = scaleX + markerNorm * scaleW;
-    ctx.fillStyle = isOver ? '#fb7185' : isUnder ? '#38bdf8' : '#f97316';
+    ctx.fillStyle = '#f4f4f2';
     ctx.beginPath();
-    ctx.moveTo(mx, scaleY - 12);
-    ctx.lineTo(mx - 6, scaleY - 20);
-    ctx.lineTo(mx + 6, scaleY - 20);
+    ctx.moveTo(mx, scaleY - 11);
+    ctx.lineTo(mx - 5, scaleY - 19);
+    ctx.lineTo(mx + 5, scaleY - 19);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 23px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = '#f4f4f2';
+    ctx.font = '600 22px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillText(`ISO ${iso.iso}`, W - 178, H - 19);
 
     this.hudTex.needsUpdate = true;

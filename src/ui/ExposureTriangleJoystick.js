@@ -91,10 +91,9 @@ export class ExposureTriangleJoystick {
     this.lineI.setAttribute('x2', px.toFixed(1));
     this.lineI.setAttribute('y2', py.toFixed(1));
 
-    let col = '#4ade80'; // balanced exposure
-    if (!autoEV) {
-      if (evStops < -1.4) col = '#38bdf8';      // underexposed (dark)
-      else if (evStops > 1.4) col = '#fb7185';  // overexposed (bright)
+    let col = '#f4f4f2';
+    if (!autoEV && (evStops < -1.4 || evStops > 1.4)) {
+      col = evStops < -1.4 ? '#8e8e93' : '#ffffff';
     }
     this.puckCircle.setAttribute('fill', col);
   }

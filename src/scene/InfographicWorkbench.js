@@ -42,9 +42,9 @@ export class InfographicWorkbench {
     const backing = new THREE.Mesh(
       new THREE.BoxGeometry(this.boardW + 0.14, 0.05, this.boardH + 0.14),
       new THREE.MeshStandardMaterial({
-        color: 0x10131a,
+        color: 0x0c0c0e,
         roughness: 0.85,
-        metalness: 0.1
+        metalness: 0.08
       })
     );
     backing.position.y = -0.055;
@@ -89,9 +89,9 @@ export class InfographicWorkbench {
     this.activeConeFill = new THREE.Mesh(
       new THREE.BufferGeometry(),
       new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
+        color: 0xffffff,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.16,
         side: THREE.DoubleSide,
         depthWrite: false
       })
@@ -100,21 +100,21 @@ export class InfographicWorkbench {
 
     this.activeConeOutline = new THREE.LineLoop(
       new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ color: 0x7dd3fc })
+      new THREE.LineBasicMaterial({ color: 0xf4f4f2 })
     );
     this.group.add(this.activeConeOutline);
 
-    // Subtle interactive pills on bottom mm labels & top degree labels
-    this.lensBotDot = this.makeIndicatorDot(0.085, 0x38bdf8);
-    this.lensTopDot = this.makeIndicatorDot(0.075, 0x38bdf8);
+    // Subtle editorial monochrome indicators on bottom mm labels & top degree labels
+    this.lensBotDot = this.makeIndicatorDot(0.082, 0xf4f4f2);
+    this.lensTopDot = this.makeIndicatorDot(0.072, 0xf4f4f2);
 
     // 2. Exact Active Sensor Format Rectangle Highlight (matches Illustrator uuid 1252..1258!)
     this.sensorRectFill = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({
-        color: 0xf97316,
+        color: 0xffffff,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.14,
         side: THREE.DoubleSide,
         depthWrite: false
       })
@@ -125,23 +125,23 @@ export class InfographicWorkbench {
 
     this.sensorRectBorder = new THREE.LineLoop(
       new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ color: 0xfb923c })
+      new THREE.LineBasicMaterial({ color: 0xf4f4f2 })
     );
     this.sensorRectBorder.visible = false;
     this.group.add(this.sensorRectBorder);
 
-    // 3. Active Markers for Aperture (circle + vertical indicator on Objetivas lens barrel!), Shutter & ISO
-    this.apertureMarker = this.makeIndicatorRing(0.068, 0.098, 0xfbbf24);
-    this.shutterMarker = this.makeIndicatorRing(0.068, 0.098, 0x34d399);
-    this.isoMarker = this.makeIndicatorRing(0.062, 0.092, 0xa78bfa);
+    // 3. Active Monochrome Hairline Markers for Aperture, Shutter & ISO
+    this.apertureMarker = this.makeIndicatorRing(0.068, 0.098, 0xf4f4f2);
+    this.shutterMarker = this.makeIndicatorRing(0.068, 0.098, 0xf4f4f2);
+    this.isoMarker = this.makeIndicatorRing(0.062, 0.092, 0xe4e4e7);
 
-    // Vertical sliding diaphragm bar inside the Objetivas lens illustration (uuid 1444)
+    // Vertical sliding diaphragm indicator inside the Objetivas lens illustration
     this.lensDiaBar = new THREE.Mesh(
       new THREE.PlaneGeometry(0.42, 0.045),
       new THREE.MeshBasicMaterial({
-        color: 0xfbbf24,
+        color: 0xf4f4f2,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.90,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -152,7 +152,7 @@ export class InfographicWorkbench {
     this.lensDiaBar.rotation.x = -Math.PI * 0.5;
     this.group.add(this.lensDiaBar);
 
-    // 4. 3D Joystick Puck inside the Exposure Triangle (uuid 1725)!
+    // 4. 3D Joystick Puck inside the Exposure Triangle
     const [tLeft, tTop, tRight, tBot] = EXPOSURE_TRIANGLE_BOUNDS_PT;
     const tMidX = (tLeft + tRight) * 0.5;
     this.triVerticesPt = {
@@ -163,16 +163,16 @@ export class InfographicWorkbench {
 
     this.triPuck = new THREE.Mesh(
       new THREE.CylinderGeometry(0.068, 0.068, 0.025, 16),
-      new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      new THREE.MeshBasicMaterial({ color: 0xf4f4f2 })
     );
     this.group.add(this.triPuck);
 
-    this.triPuckHalo = this.makeIndicatorRing(0.08, 0.115, 0xf97316);
+    this.triPuckHalo = this.makeIndicatorRing(0.08, 0.115, 0xd4d4d8);
 
-    // 5. Optical Emergence Portal Rings anchored at printed E-mount (works on table OR wall!)
+    // 5. Monochrome Optical Light Emergence Portal Rings anchored at printed E-mount
     this.emergencePulse = null;
     this.emergenceRingMat = new THREE.MeshBasicMaterial({
-      color: 0xf97316,
+      color: 0xffffff,
       transparent: true,
       opacity: 0.0,
       side: THREE.DoubleSide,
@@ -186,7 +186,7 @@ export class InfographicWorkbench {
     this.group.add(this.emergenceRing);
 
     this.emergenceOuterMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0xd4d4d8,
       transparent: true,
       opacity: 0.0,
       side: THREE.DoubleSide,
