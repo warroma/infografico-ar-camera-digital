@@ -141,16 +141,16 @@ export class InfographicWorkbench {
     this.sensorRectBorder.visible = false;
     this.group.add(this.sensorRectBorder);
 
-    // 3. Semi-Circular Continuous ISO Vector Slider Track + Active Fill + Orbital Handle (uuid 110567)
+    // 3. Semi-Circular Continuous ISO Vector Slider Track + Active Fill + Contained Handle (uuid 110567)
     this.isoTrackOutline = this.buildIsoTrackOutline();
     this.group.add(this.isoTrackOutline);
 
     this.isoArcFill = new THREE.Mesh(
       new THREE.BufferGeometry(),
       new THREE.MeshBasicMaterial({
-        color: 0xf4f4f2,
+        color: 0xe52b2b,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.22,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -162,14 +162,27 @@ export class InfographicWorkbench {
 
     this.isoArcOutline = new THREE.LineLoop(
       new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ color: 0xf4f4f2, transparent: true, opacity: 0.94 })
+      new THREE.LineBasicMaterial({ color: 0xe52b2b, transparent: true, opacity: 0.92 })
     );
     this.group.add(this.isoArcOutline);
 
-    // 4. Counter-Rotating Orbital Reticles for All Circular Selections (Aperture, Shutter, ISO Handle)
+    // Crisp radial indicator needle spanning strictly inside [rInner+1.5, rOuter-1.5]
+    this.isoNeedle = new THREE.Line(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({ color: 0xe52b2b, transparent: true, opacity: 0.98 })
+    );
+    this.group.add(this.isoNeedle);
+
+    // Smoothly interpolated visual ISO slider progress (0..1) for fluid gliding
+    this.isoVisualNorm = 0.375;
+    this.isoTargetNorm = 0.375;
+    this.isoDraggingLive = false;
+
+    // 4. Counter-Rotating Orbital Reticles for All Circular Selections (Aperture, Shutter, Contained ISO Thumb)
     this.apertureMarker = this.createOrbitalReticle({ baseR: 0.125, speedScale: 1.05, accentColor: 0xf4f4f2 });
     this.shutterMarker = this.createOrbitalReticle({ baseR: 0.122, speedScale: -0.95, accentColor: 0xe52b2b });
-    this.isoMarker = this.createOrbitalReticle({ baseR: 0.118, speedScale: 1.15, accentColor: 0xe52b2b });
+    // Sized strictly inside the 35pt ISO curved bar width (outer radius ~13.0pt < 17.5pt half-width) with dark contrast core!
+    this.isoMarker = this.createOrbitalReticle({ baseR: 0.080, speedScale: 1.15, accentColor: 0xe52b2b, darkBacking: true });
 
     // Vertical sliding diaphragm indicator inside the Objetivas lens illustration (uuid 3213)
     this.lensDiaBar = new THREE.Mesh(
@@ -265,9 +278,27 @@ export class InfographicWorkbench {
    * Builds a clean, Swiss/HUD counter-rotating multi-arc circular reticle inspired by concentric
    * segmented rings rotating in opposite directions (clean, architectural, low poly).
    */
-  createOrbitalReticle({ baseR = 0.115, accentColor = 0xe52b2b, speedScale = 1.0, compact = false } = {}) {
+  createOrbitalReticle({ baseR = 0.115, accentColor = 0xe52b2b, speedScale = 1.0, compact = false, darkBacking = false } = {}) {
     const root = new THREE.Group();
     const layers = [];
+
+    if (darkBacking) {
+      // Subtle translucent obsidian disc ensures crisp visibility over BOTH bright-white & pitch-black ISO bar ends
+      const discGeo = new THREE.CircleGeometry(baseR * 1.08, 28);
+      const discMat = new THREE.MeshBasicMaterial({
+        color: 0x09090b,
+        transparent: true,
+        opacity: 0.62,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      const disc = new THREE.Mesh(discGeo, discMat);
+      disc.rotation.x = -Math.PI * 0.5;
+      root.add(disc);
+    }
 
     const makeArcMesh = (innerR, outerR, startRad, lenRad, colorHex, opacity = 0.92) => {
       const geo = new THREE.RingGeometry(innerR, outerR, 28, 1, startRad, lenRad);
@@ -356,14 +387,34 @@ export class InfographicWorkbench {
   }
 
   /**
-   * Updates the semi-circular curved ISO vector progress bar matching Illustrator uuid 110567
-   * from Moon (min = 136°) to current ISO slider position tNorm ∈ [0, 1] (Sun max = 44°).
+   * Updates the semi-circular curved ISO vector progress bar strictly inside Illustrator uuid 110567
+   * from left endcap (136.0° / Mín) to current ISO slider position tNorm ∈ [0, 1] (56.5° / Máx).
    */
   updateIsoArcSlider(tNorm) {
-    const t = Math.max(0.02, Math.min(1.0, tNorm));
-    const { angleMinDeg, angleMaxDeg, rInnerPt, rOuterPt } = ISO_ARC_SPEC;
+    const t = Math.max(0.0, Math.min(1.0, tNorm));
+    const { angleMinDeg, angleMaxDeg, rInnerPt, rOuterPt, centerPt } = ISO_ARC_SPEC;
+    const [cx, cy] = centerPt;
+    const rIn = rInnerPt + 1.0;
+    const rOut = rOuterPt - 1.0;
+
+    // Update orbital handle position strictly inset inside both endcaps
+    const [thumbX, thumbY] = isoNormToArcPt(t, ISO_ARC_SPEC.rMidPt, { insetEnds: true });
+    this.isoMarker.position.copy(this.ptToLocal(thumbX, thumbY, 0.013));
+
+    // Exact bar sweep angle from 136.0° (min) to 56.5° (max)
     const endDeg = angleMinDeg - t * (angleMinDeg - angleMaxDeg);
-    const segs = Math.max(6, Math.round(t * 28));
+    const endRad = (endDeg * Math.PI) / 180;
+    const nIn = this.ptToLocal(cx + Math.cos(endRad) * rIn, cy + Math.sin(endRad) * rIn, 0.013);
+    const nOut = this.ptToLocal(cx + Math.cos(endRad) * rOut, cy + Math.sin(endRad) * rOut, 0.013);
+    this.isoNeedle.geometry.dispose();
+    const needleGeo = new THREE.BufferGeometry();
+    needleGeo.setAttribute('position', new THREE.Float32BufferAttribute([nIn.x, nIn.y, nIn.z, nOut.x, nOut.y, nOut.z], 3));
+    this.isoNeedle.geometry = needleGeo;
+
+    // Avoid degenerate zero-width fill at t=0
+    const fillSpanT = Math.max(0.012, t);
+    const fillEndDeg = angleMinDeg - fillSpanT * (angleMinDeg - angleMaxDeg);
+    const segs = Math.max(6, Math.round(fillSpanT * 28));
 
     const triVerts = [];
     const outerLoop = [];
@@ -371,11 +422,10 @@ export class InfographicWorkbench {
 
     for (let i = 0; i <= segs; i++) {
       const frac = i / segs;
-      const deg = angleMinDeg + (endDeg - angleMinDeg) * frac;
+      const deg = angleMinDeg + (fillEndDeg - angleMinDeg) * frac;
       const rad = (deg * Math.PI) / 180;
-      const [cx, cy] = ISO_ARC_SPEC.centerPt;
-      const pIn = this.ptToLocal(cx + Math.cos(rad) * rInnerPt, cy + Math.sin(rad) * rInnerPt, 0.010);
-      const pOut = this.ptToLocal(cx + Math.cos(rad) * rOuterPt, cy + Math.sin(rad) * rOuterPt, 0.010);
+      const pIn = this.ptToLocal(cx + Math.cos(rad) * rIn, cy + Math.sin(rad) * rIn, 0.010);
+      const pOut = this.ptToLocal(cx + Math.cos(rad) * rOut, cy + Math.sin(rad) * rOut, 0.010);
       outerLoop.push(pOut);
       innerLoop.push(pIn);
     }
@@ -407,6 +457,15 @@ export class InfographicWorkbench {
     const outGeo = new THREE.BufferGeometry();
     outGeo.setAttribute('position', new THREE.Float32BufferAttribute(lineVerts, 3));
     this.isoArcOutline.geometry = outGeo;
+  }
+
+  setIsoContinuousNorm(tNorm, isDragging = false) {
+    this.isoTargetNorm = Math.max(0, Math.min(1, tNorm));
+    this.isoDraggingLive = isDragging;
+    if (isDragging) {
+      this.isoVisualNorm = this.isoTargetNorm;
+      this.updateIsoArcSlider(this.isoVisualNorm);
+    }
   }
 
   updateLensSectorGeometry(lensSpec) {
@@ -501,11 +560,16 @@ export class InfographicWorkbench {
     this.apertureMarker.position.copy(this.uvToLocal(ap.hotspotUV[0], ap.hotspotUV[1], 0.012));
     this.shutterMarker.position.copy(this.uvToLocal(sh.hotspotUV[0], sh.hotspotUV[1], 0.012));
 
-    // Semi-circular continuous ISO vector bar fill + gliding orbital thumb
+    // Semi-circular continuous ISO vector bar target (glides smoothly in update(), stays live during drag)
     const isoNorm = state.isoIdx / (ISOS.length - 1);
-    this.updateIsoArcSlider(isoNorm);
-    const [isoX, isoY] = isoNormToArcPt(isoNorm);
-    this.isoMarker.position.copy(this.ptToLocal(isoX, isoY, 0.013));
+    if (!this.isoDraggingLive) {
+      this.isoTargetNorm = isoNorm;
+      if (!this._isoInitDone) {
+        this._isoInitDone = true;
+        this.isoVisualNorm = isoNorm;
+        this.updateIsoArcSlider(isoNorm);
+      }
+    }
 
     // Vertical diaphragm bar on Objetivas lens barrel (uuid 3213)
     const apFrac = state.apertureIdx / (APERTURES.length - 1);
@@ -673,17 +737,17 @@ export class InfographicWorkbench {
       }
     }
 
-    // F. Continuous Semi-Circular ISO Arc Slider BELOW Sony α6700 (uuid 110567: Moon min 136° -> Sun max 44°)
+    // F. Continuous Semi-Circular ISO Arc Slider BELOW Sony α6700 (strictly matching 136.0° -> 56.5° + Moon/Sun tap ends)
     const [isoCx, isoCy] = ISO_ARC_SPEC.centerPt;
     const isoR = Math.hypot(xPt - isoCx, yPt - isoCy);
-    if (isoR >= ISO_ARC_SPEC.rInnerPt - 24 && isoR <= ISO_ARC_SPEC.rOuterPt + 32) {
+    if (isoR >= ISO_ARC_SPEC.rInnerPt - 20 && isoR <= ISO_ARC_SPEC.rOuterPt + 26) {
       const angDeg = (Math.atan2(yPt - isoCy, xPt - isoCx) * 180) / Math.PI;
-      if (angDeg >= ISO_ARC_SPEC.angleMaxDeg - 16 && angDeg <= ISO_ARC_SPEC.angleMinDeg + 16) {
+      if (angDeg >= ISO_ARC_SPEC.angleMaxDeg - 10 && angDeg <= ISO_ARC_SPEC.angleMinDeg + 10) {
         const tNorm = Math.max(
           0,
           Math.min(1, (ISO_ARC_SPEC.angleMinDeg - angDeg) / (ISO_ARC_SPEC.angleMinDeg - ISO_ARC_SPEC.angleMaxDeg))
         );
-        return { type: 'iso', index: Math.round(tNorm * (ISOS.length - 1)) };
+        return { type: 'iso', index: Math.round(tNorm * (ISOS.length - 1)), tNorm };
       }
     }
 
@@ -705,7 +769,7 @@ export class InfographicWorkbench {
       0,
       Math.min(1, (ISO_ARC_SPEC.angleMinDeg - angDeg) / (ISO_ARC_SPEC.angleMinDeg - ISO_ARC_SPEC.angleMaxDeg))
     );
-    return { type: 'iso', index: Math.round(tNorm * (ISOS.length - 1)) };
+    return { type: 'iso', index: Math.round(tNorm * (ISOS.length - 1)), tNorm };
   }
 
   computeBarycentricWeights(xPt, yPt) {
@@ -753,6 +817,16 @@ export class InfographicWorkbench {
   }
 
   update(elapsed, dt = 0.016, reducedMotion = false) {
+    // Fluid 60fps glide for the semi-circular ISO progress bar & contained orbital handle
+    if (!this.isoDraggingLive && Math.abs(this.isoTargetNorm - this.isoVisualNorm) > 0.0008) {
+      const rate = reducedMotion ? 1.0 : Math.min(1.0, dt * 15.0);
+      this.isoVisualNorm += (this.isoTargetNorm - this.isoVisualNorm) * rate;
+      if (Math.abs(this.isoTargetNorm - this.isoVisualNorm) <= 0.0008) {
+        this.isoVisualNorm = this.isoTargetNorm;
+      }
+      this.updateIsoArcSlider(this.isoVisualNorm);
+    }
+
     if (!reducedMotion && this.orbitalReticles) {
       for (let i = 0; i < this.orbitalReticles.length; i++) {
         const { layers } = this.orbitalReticles[i];

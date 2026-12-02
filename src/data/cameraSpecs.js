@@ -313,20 +313,23 @@ export const SHUTTERS = [
   };
 });
 
-// Exact measured polar geometry of the semi-circular ISO gradient bar below the Sony α6700 (uuid 110567)
-// Spans continuously from Moon (min = 136°, ISO 100) to Sun (max = 44°, ISO 25600)
+// Exact pixel-verified polar geometry of the semi-circular ISO gradient bar below Sony α6700 (uuid 110567)
+// Spans strictly inside the printed curved bar from left endcap (136.0° Moon / Mín) to right endcap (56.5° Sun / Máx)
 export const ISO_ARC_SPEC = {
   centerPt: [-2478.0, -74.0],
-  rInnerPt: 210.5,
-  rOuterPt: 244.0,
-  rMidPt: 227.25,
-  angleMinDeg: 136.0, // Left / Moon (Mínimo)
-  angleMaxDeg: 44.0   // Right / Sun (Máximo)
+  rInnerPt: 209.5,
+  rOuterPt: 244.5,
+  rMidPt: 227.0,
+  angleMinDeg: 136.0, // Exact left endcap next to Moon (Mínimo)
+  angleMaxDeg: 56.5,  // Exact right endcap before Sun (Máximo)
+  thumbInsetDeg: 3.4  // Keeps the circular orbital thumb 100% inside both endcaps
 };
 
-export function isoNormToArcPt(tNorm, radiusPt = ISO_ARC_SPEC.rMidPt) {
+export function isoNormToArcPt(tNorm, radiusPt = ISO_ARC_SPEC.rMidPt, { insetEnds = false } = {}) {
   const t = Math.max(0, Math.min(1, tNorm));
-  const deg = ISO_ARC_SPEC.angleMinDeg - t * (ISO_ARC_SPEC.angleMinDeg - ISO_ARC_SPEC.angleMaxDeg);
+  const aStart = insetEnds ? ISO_ARC_SPEC.angleMinDeg - ISO_ARC_SPEC.thumbInsetDeg : ISO_ARC_SPEC.angleMinDeg;
+  const aEnd = insetEnds ? ISO_ARC_SPEC.angleMaxDeg + ISO_ARC_SPEC.thumbInsetDeg : ISO_ARC_SPEC.angleMaxDeg;
+  const deg = aStart - t * (aStart - aEnd);
   const rad = (deg * Math.PI) / 180;
   return [
     ISO_ARC_SPEC.centerPt[0] + Math.cos(rad) * radiusPt,

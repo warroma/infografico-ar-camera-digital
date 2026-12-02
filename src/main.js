@@ -1815,6 +1815,9 @@ canvas.addEventListener('pointerdown', (e) => {
       draggingArcType = hit.type;
       lastArcDragIdx = hit.index;
       controls.enabled = false;
+      if (hit.type === 'iso' && typeof hit.tNorm === 'number') {
+        workbench.setIsoContinuousNorm(hit.tNorm, true);
+      }
       executeSheetAction(hit);
     }
   }
@@ -1879,6 +1882,10 @@ canvas.addEventListener('pointermove', (e) => {
     const hit = draggingArcType === 'iso'
       ? workbench.resolveIsoArcDrag(uv)
       : workbench.resolveSheetHit(uv);
+    if (hit && hit.type === 'iso' && typeof hit.tNorm === 'number') {
+      // Glide visual bar continuously under finger without clunky step-jumping
+      workbench.setIsoContinuousNorm(hit.tNorm, true);
+    }
     if (hit && hit.type === draggingArcType && hit.index !== lastArcDragIdx) {
       lastArcDragIdx = hit.index;
       executeSheetAction(hit, { isDrag: true });
@@ -1923,6 +1930,10 @@ function endPointerInteraction(e) {
   }
 
   if (draggingBoardTriangle || draggingLensAperture || draggingArcType) {
+    if (draggingArcType === 'iso') {
+      // Smoothly settle handle onto exact snapped stop after releasing drag
+      workbench.setIsoContinuousNorm(appState.isoIdx / (ISOS.length - 1), false);
+    }
     draggingBoardTriangle = false;
     draggingLensAperture = false;
     draggingArcType = null;
@@ -1960,6 +1971,9 @@ canvas.addEventListener('pointercancel', (e) => {
   interactingWithSony = false;
   draggingBoardTriangle = false;
   draggingLensAperture = false;
+  if (draggingArcType === 'iso') {
+    workbench.setIsoContinuousNorm(appState.isoIdx / (ISOS.length - 1), false);
+  }
   draggingArcType = null;
   lastArcDragIdx = -1;
   if (appState.envMode === 'sim') {
