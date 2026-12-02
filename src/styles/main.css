@@ -42,7 +42,6 @@ html {
 body {
   margin: 0;
   min-block-size: 100dvh;
-  overflow-x: clip;
   overflow-wrap: break-word;
   background: var(--bg-deep);
 }
