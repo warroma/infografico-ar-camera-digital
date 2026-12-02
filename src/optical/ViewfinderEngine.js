@@ -1,0 +1,481 @@
+import * as THREE from 'three';
+import { TELE_PLATE_SCALE } from '../data/cameraSpecs.js';
+
+const VERT_SHADER = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const FRAG_SHADER = /* glsl */ `
+  precision highp float;
+
+  varying vec2 vUv;
+
+  uniform sampler2D uWideTex;
+  uniform sampler2D uTeleTex;
+  uniform sampler2D uAuxTex;
+  uniform sampler2D uHudTex;
+
+  uniform float uTeleScale;
+  uniform float uZoom;
+  uniform float uFisheyeMix;
+  uniform float uDistortion;
+  uniform float uAperture;
+  uniform float uDofMultiplier;
+  uniform float uFocusDepth;
+  uniform float uShutterBlur;
+  uniform float uExposureStops;
+  uniform float uIsoNoise;
+  uniform float uTime;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  vec3 sampleDualScaleLinear(vec2 uv) {
+    vec2 clampedWide = clamp(uv, vec2(0.002), vec2(0.998));
+    vec3 wideSrgb = texture2D(uWideTex, clampedWide).rgb;
+
+    vec2 teleUv = (uv - 0.5) * uTeleScale + 0.5;
+    float inTeleBounds = step(0.005, teleUv.x) * step(teleUv.x, 0.995) * step(0.005, teleUv.y) * step(teleUv.y, 0.995);
+
+    vec3 colSrgb = wideSrgb;
+    if (inTeleBounds > 0.5 && uZoom > 1.8) {
+      vec3 teleSrgb = texture2D(uTeleTex, clamp(teleUv, vec2(0.002), vec2(0.998))).rgb;
+      float borderDist = min(min(teleUv.x, 1.0 - teleUv.x), min(teleUv.y, 1.0 - teleUv.y));
+      float spatialFeather = smoothstep(0.01, 0.12, borderDist);
+      float zoomFeather = smoothstep(1.8, 3.6, uZoom);
+      colSrgb = mix(wideSrgb, teleSrgb, spatialFeather * zoomFeather);
+    }
+
+    // Convert sRGB to physical linear light!
+    return pow(max(colSrgb, vec3(0.0)), vec3(2.2));
+  }
+
+  void main() {
+    // 1A. Rectilinear projection (24mm to 400mm)
+    vec2 centered = vUv - 0.5;
+    float r2 = dot(centered, centered);
+    vec2 rectProj = (centered / max(uZoom, 0.2)) * (1.0 + uDistortion * r2 * 2.2);
+    vec2 rectUv = rectProj + 0.5;
+
+    // 1B. True 180° Circular Equisolid Fisheye ("bolinha" esférica 8mm no sensor 3:2!)
+    vec2 metric = centered * vec2(1.5, 1.0); // 3:2 aspect ratio metric space
+    float dist = length(metric);
+    float fisheyeRadius = 0.455; // Fits full circle inside sensor height [-0.5, +0.5]
+    float rho = clamp(dist / fisheyeRadius, 0.0, 1.0);
+    vec2 dir = metric / max(dist, 0.0001);
+
+    // Spherical barrel curve: magnifies center & wraps outer periphery onto circular rim
+    float radialMap = 0.18 * rho + 0.52 * pow(rho, 2.15);
+    vec2 fisheyeUv = 0.5 + dir * radialMap * vec2(0.96, 1.02);
+
+    // Crisp circular image-circle mask + subtle optical lens rim shading
+    float fisheyeCircleMask = 1.0 - smoothstep(fisheyeRadius - 0.012, fisheyeRadius + 0.004, dist);
+    float fisheyeGlassShading = 1.0 - 0.28 * pow(rho, 3.5);
+
+    vec2 baseUv = mix(rectUv, fisheyeUv, uFisheyeMix);
+    float imageCircleMask = mix(1.0, fisheyeCircleMask, uFisheyeMix);
+    float lensVignette = mix(1.0 - 0.12 * r2, fisheyeGlassShading, uFisheyeMix);
+
+    // Sample depth & motion metadata
+    vec2 safeAuxUv = clamp(baseUv, vec2(0.003), vec2(0.997));
+    vec4 auxSample = texture2D(uAuxTex, safeAuxUv);
+    float depth = auxSample.r;
+    float motionMag = auxSample.g * uShutterBlur;
+    float motionAngle = auxSample.b * 6.2831853;
+
+    // Scale motion vector inversely with zoom so telephoto magnifies apparent motion realistically!
+    float motionScale = mix(0.038, 0.016, smoothstep(1.0, 10.0, uZoom));
+    vec2 motionVec = vec2(cos(motionAngle), -sin(motionAngle)) * motionScale * motionMag;
+
+    // 2. Optical Circle of Confusion (Depth of Field from Aperture f-stop & Focal Length)
+    float defocus = abs(depth - uFocusDepth);
+    float rawCoc = (defocus * uDofMultiplier * 1.85) / pow(uAperture, 0.90);
+    float diffraction = smoothstep(16.0, 32.0, uAperture) * (0.0022 / max(sqrt(uZoom), 1.0));
+    // Coc radius in UV space of current view, scaled down by zoom so screen-space bokeh grows authentically with focal length!
+    float screenCoc = clamp(rawCoc * 0.026, 0.0, 0.038);
+    float uvCoc = (screenCoc / max(uZoom, 1.0)) + diffraction;
+
+    // 3. 24-Tap Golden-Angle Optical Bokeh + Directional Shutter Motion Blur in Linear Light
+    vec3 accumLin = vec3(0.0);
+    float totalW = 0.0;
+
+    if (imageCircleMask > 0.002) {
+      for (int i = 0; i < 24; i++) {
+        float fi = float(i);
+        float fracIdx = fi / 23.0;
+
+        float theta = fi * 2.39996323;
+        float rad = sqrt(fracIdx) * uvCoc;
+        vec2 bokehOff = vec2(cos(theta), sin(theta) * 1.5) * rad;
+        vec2 shutterOff = motionVec * (fracIdx - 0.5);
+
+        vec2 sUv = baseUv + bokehOff + shutterOff;
+        vec3 sLin = sampleDualScaleLinear(sUv);
+        float sDepth = texture2D(uAuxTex, clamp(sUv, vec2(0.003), vec2(0.997))).r;
+
+        float sDefocus = abs(sDepth - uFocusDepth);
+        float depthGate = mix(1.0, smoothstep(0.0, 0.07, sDefocus + 0.018), step(0.004, screenCoc));
+
+        // Bright specular highlights bloom into round optical bokeh discs in linear space!
+        float lumaLin = dot(sLin, vec3(0.2126, 0.7152, 0.0722));
+        float highlightBoost = 1.0 + lumaLin * 3.8 * (screenCoc * 45.0);
+
+        float w = max(0.12, depthGate * highlightBoost);
+        accumLin += sLin * w;
+        totalW += w;
+      }
+    }
+
+    vec3 linearPhoto = (totalW > 0.0) ? (accumLin / totalW) : vec3(0.0);
+    linearPhoto *= lensVignette * imageCircleMask;
+
+    // 4. Physical Exposure Value (EV) Gain — ISO, Shutter & Aperture truly darken & brighten!
+    float evMultiplier = pow(2.0, clamp(uExposureStops, -7.5, 7.5));
+    linearPhoto *= evMultiplier;
+
+    // 5. Realistic Sensor Highlight Roll-off & Saturation Clipping (white blow-out at +EV, deep black at -EV)
+    // Below 0.75 linear stays faithful; above 1.0 saturates to clipped sensor white (1.0)
+    vec3 exposedSrgb = pow(clamp(linearPhoto / (1.0 + max(linearPhoto - vec3(0.85), vec3(0.0)) * 0.22), 0.0, 1.0), vec3(1.0 / 2.2));
+
+    // 6. CMOS Sensor Read & Shot Noise (amplified by high ISO!)
+    if (uIsoNoise > 0.004) {
+      vec2 nCoord = floor(vUv * vec2(600.0, 400.0)) + vec2(fract(uTime * 15.1) * 89.0, fract(uTime * 11.3) * 67.0);
+      float nLuma = (hash12(nCoord) - 0.5) * 2.0;
+      float nR = (hash12(nCoord + vec2(19.3, 7.1)) - 0.5) * 2.0;
+      float nG = (hash12(nCoord + vec2(41.7, 13.9)) - 0.5) * 2.0;
+      float nB = (hash12(nCoord + vec2(5.3, 31.7)) - 0.5) * 2.0;
+
+      float brightness = dot(exposedSrgb, vec3(0.333));
+      // Shadows & midtones exhibit strongest visible ISO grain; clipped white (1.0) saturates
+      float noiseMask = (1.0 - smoothstep(0.92, 1.0, brightness)) * mix(1.35, 0.72, brightness);
+      // Unilluminated border outside 8mm fisheye circle shows subtle dark-current read noise at extreme ISO!
+      float circleFactor = mix(0.28, 1.0, imageCircleMask);
+
+      vec3 cmosNoise = vec3(nLuma * 0.17 + nR * 0.10, nLuma * 0.16 + nG * 0.05, nLuma * 0.17 + nB * 0.11);
+      exposedSrgb = clamp(exposedSrgb + cmosNoise * uIsoNoise * noiseMask * circleFactor, 0.0, 1.0);
+    }
+
+    // 7. Composite Sony A6700 OSD + Sensor Crop Guide overlay
+    vec4 hud = texture2D(uHudTex, vUv);
+    vec3 outCol = mix(exposedSrgb, hud.rgb, hud.a);
+
+    gl_FragColor = vec4(outCol, 1.0);
+  }
+`;
+
+export class ViewfinderEngine {
+  constructor(presetsMap) {
+    this.presetsMap = presetsMap;
+
+    this.renderTarget = new THREE.WebGLRenderTarget(960, 640, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+      stencilBuffer: false
+    });
+    this.renderTarget.texture.colorSpace = THREE.SRGBColorSpace;
+
+    this.hudCanvas = document.createElement('canvas');
+    this.hudCanvas.width = 960;
+    this.hudCanvas.height = 640;
+    this.hudCtx = this.hudCanvas.getContext('2d');
+    this.hudTex = new THREE.CanvasTexture(this.hudCanvas);
+    this.hudTex.minFilter = THREE.LinearFilter;
+    this.hudTex.magFilter = THREE.LinearFilter;
+
+    const initial = presetsMap.macro;
+
+    this.uniforms = {
+      uWideTex: { value: initial.wideTex },
+      uTeleTex: { value: initial.teleTex },
+      uAuxTex: { value: initial.auxTex },
+      uHudTex: { value: this.hudTex },
+      uTeleScale: { value: TELE_PLATE_SCALE },
+      uZoom: { value: 4.6 },
+      uFisheyeMix: { value: 0.0 },
+      uDistortion: { value: -0.01 },
+      uAperture: { value: 2.8 },
+      uDofMultiplier: { value: 2.35 },
+      uFocusDepth: { value: 0.25 },
+      uShutterBlur: { value: 0.20 },
+      uExposureStops: { value: 0.0 },
+      uIsoNoise: { value: 0.08 },
+      uTime: { value: 0.0 }
+    };
+
+    this.targets = {
+      zoom: 4.6,
+      fisheyeMix: 0.0,
+      distortion: -0.01,
+      aperture: 2.8,
+      dofMultiplier: 2.35,
+      focusDepth: 0.25,
+      shutterBlur: 0.20,
+      exposureStops: 0.0,
+      isoNoise: 0.08
+    };
+
+    this.vfScene = new THREE.Scene();
+    this.vfCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const quad = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        vertexShader: VERT_SHADER,
+        fragmentShader: FRAG_SHADER,
+        uniforms: this.uniforms,
+        depthWrite: false,
+        depthTest: false
+      })
+    );
+    this.vfScene.add(quad);
+  }
+
+  get texture() {
+    return this.renderTarget.texture;
+  }
+
+  applyState(state) {
+    const { preset, lens, aperture, shutter, iso, formatGuide, autoEV, showHud } = state;
+    const bundle = this.presetsMap[preset.id];
+    if (bundle) {
+      this.uniforms.uWideTex.value = bundle.wideTex;
+      this.uniforms.uTeleTex.value = bundle.teleTex;
+      this.uniforms.uAuxTex.value = bundle.auxTex;
+    }
+
+    this.targets.zoom = lens.zoom;
+    this.targets.fisheyeMix = lens.fisheyeMix;
+    this.targets.distortion = lens.distortion;
+    this.targets.aperture = aperture.f;
+    this.targets.dofMultiplier = lens.dofMultiplier;
+    this.targets.focusDepth = preset.focusDepth;
+    this.targets.shutterBlur = shutter.blur;
+    this.targets.isoNoise = iso.noise;
+
+    // Physical Exposure Value (EV) in stops relative to scene ambient light
+    const { f: baseF, shutter: baseS, iso: baseIso } = preset.baseEV;
+    const rawStops = Math.log2(
+      ((baseF * baseF) / (aperture.f * aperture.f)) *
+      (shutter.seconds / baseS) *
+      (iso.iso / baseIso)
+    );
+
+    this.currentEV = rawStops;
+    this.targets.exposureStops = autoEV ? 0.0 : rawStops;
+
+    this.drawSonyHud(state, rawStops, showHud);
+    return rawStops;
+  }
+
+  drawSonyHud(state, rawStops, showHud = true) {
+    const ctx = this.hudCtx;
+    const W = this.hudCanvas.width;
+    const H = this.hudCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const { preset, lens, aperture, shutter, iso, formatGuide, autoEV } = state;
+
+    // 1. Sensor Format Crop Guide Overlay
+    if (formatGuide && formatGuide.id !== 'compare-off') {
+      const maxBoxW = W * 0.88;
+      const maxBoxH = H * 0.74;
+
+      let gw = maxBoxW * formatGuide.scale;
+      let gh = gw / formatGuide.aspect;
+      if (gh > maxBoxH * formatGuide.scale) {
+        gh = maxBoxH * formatGuide.scale;
+        gw = gh * formatGuide.aspect;
+      }
+      const gx = (W - gw) * 0.5;
+      const gy = (H - gh) * 0.49;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 7, 12, 0.58)';
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      ctx.rect(gx, gy, gw, gh);
+      ctx.fill('evenodd');
+
+      if (!formatGuide.isNative) {
+        const natW = maxBoxW * 0.55;
+        const natH = natW / 1.5;
+        const nx = (W - natW) * 0.5;
+        const ny = (H - natH) * 0.49;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+        ctx.setLineDash([6, 6]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(nx, ny, natW, natH);
+        ctx.setLineDash([]);
+      }
+
+      ctx.strokeStyle = formatGuide.isNative ? '#f97316' : '#38bdf8';
+      ctx.lineWidth = 2.6;
+      ctx.strokeRect(gx, gy, gw, gh);
+
+      const cLen = Math.min(20, gw * 0.18);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy + cLen); ctx.lineTo(gx, gy); ctx.lineTo(gx + cLen, gy);
+      ctx.moveTo(gx + gw - cLen, gy); ctx.lineTo(gx + gw, gy); ctx.lineTo(gx + gw, gy + cLen);
+      ctx.moveTo(gx, gy + gh - cLen); ctx.lineTo(gx, gy + gh); ctx.lineTo(gx + cLen, gy + gh);
+      ctx.moveTo(gx + gw - cLen, gy + gh); ctx.lineTo(gx + gw, gy + gh); ctx.lineTo(gx + gw, gy + gh - cLen);
+      ctx.stroke();
+
+      ctx.font = '700 16px ui-monospace, SFMono-Regular, Consolas, monospace';
+      const badgeTxt = `FORMATO: ${formatGuide.shortLabel.toUpperCase()}`;
+      const tw = ctx.measureText(badgeTxt).width + 18;
+      ctx.fillStyle = formatGuide.isNative ? 'rgba(249, 115, 22, 0.92)' : 'rgba(14, 116, 144, 0.92)';
+      const labelY = Math.max(50, gy - 28);
+      ctx.fillRect(gx, labelY, tw, 24);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(badgeTxt, gx + 9, labelY + 17);
+      ctx.restore();
+    }
+
+    if (!showHud) {
+      this.hudTex.needsUpdate = true;
+      return;
+    }
+
+    // 2. Rule-of-thirds grid + AF-C green focus box
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.13)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(W / 3, 46); ctx.lineTo(W / 3, H - 56);
+    ctx.moveTo((2 * W) / 3, 46); ctx.lineTo((2 * W) / 3, H - 56);
+    ctx.moveTo(0, H / 3); ctx.lineTo(W, H / 3);
+    ctx.moveTo(0, (2 * H) / 3); ctx.lineTo(W, (2 * H) / 3);
+    ctx.stroke();
+
+    const afSize = 48;
+    const afX = W * 0.5 - afSize * 0.5;
+    const afY = H * 0.49 - afSize * 0.5;
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 2.2;
+    const tick = 12;
+    ctx.beginPath();
+    ctx.moveTo(afX, afY + tick); ctx.lineTo(afX, afY); ctx.lineTo(afX + tick, afY);
+    ctx.moveTo(afX + afSize - tick, afY); ctx.lineTo(afX + afSize, afY); ctx.lineTo(afX + afSize, afY + tick);
+    ctx.moveTo(afX, afY + afSize - tick); ctx.lineTo(afX, afY + afSize); ctx.lineTo(afX + tick, afY + afSize);
+    ctx.moveTo(afX + afSize - tick, afY + afSize); ctx.lineTo(afX + afSize, afY + afSize); ctx.lineTo(afX + afSize, afY + afSize - tick);
+    ctx.stroke();
+
+    // 3. Top Sony Alpha Status Bar
+    ctx.fillStyle = 'rgba(7, 9, 14, 0.80)';
+    ctx.fillRect(0, 0, W, 46);
+
+    ctx.fillStyle = autoEV ? '#2563eb' : '#f97316';
+    ctx.fillRect(14, 8, autoEV ? 96 : 42, 30);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText(autoEV ? 'AUTO-EV' : 'M', autoEV ? 23 : 27, 29);
+
+    ctx.font = '700 17px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`AF-C  ·  ${lens.mm}mm (${lens.fovDeg})`, autoEV ? 124 : 70, 29);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 15px system-ui, -apple-system, sans-serif';
+    ctx.fillText(preset.planeBadge.toUpperCase(), W * 0.49, 28);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '700 15px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillText('RAW  96%', W - 104, 29);
+
+    // 4. Bottom Sony Alpha Telemetry Strip
+    ctx.fillStyle = 'rgba(7, 9, 14, 0.86)';
+    ctx.fillRect(0, H - 56, W, 56);
+
+    ctx.font = '700 24px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(shutter.label, 22, H - 19);
+    ctx.fillText(`F${aperture.f}`, 158, H - 19);
+
+    const clampedEV = Math.max(-9.9, Math.min(9.9, autoEV ? 0 : rawStops));
+    const evSign = clampedEV >= 0 ? '+' : '';
+    const evStr = `${evSign}${clampedEV.toFixed(1)}`;
+    const isUnder = !autoEV && rawStops < -1.5;
+    const isOver = !autoEV && rawStops > 1.5;
+
+    ctx.fillStyle = isOver ? '#fb7185' : isUnder ? '#38bdf8' : '#fbbf24';
+    ctx.font = '700 20px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillText(`MM ${evStr} EV`, 288, H - 20);
+
+    // EV Meter Scale (-3 .. 0 .. +3)
+    const scaleX = 456;
+    const scaleW = 160;
+    const scaleY = H - 26;
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 2;
+    for (let s = -3; s <= 3; s++) {
+      const tx = scaleX + ((s + 3) / 6) * scaleW;
+      const th = s === 0 ? 12 : 7;
+      ctx.beginPath();
+      ctx.moveTo(tx, scaleY - th * 0.5);
+      ctx.lineTo(tx, scaleY + th * 0.5);
+      ctx.stroke();
+    }
+    const markerNorm = (Math.max(-3, Math.min(3, clampedEV)) + 3) / 6;
+    const mx = scaleX + markerNorm * scaleW;
+    ctx.fillStyle = isOver ? '#fb7185' : isUnder ? '#38bdf8' : '#f97316';
+    ctx.beginPath();
+    ctx.moveTo(mx, scaleY - 12);
+    ctx.lineTo(mx - 6, scaleY - 20);
+    ctx.lineTo(mx + 6, scaleY - 20);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 23px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillText(`ISO ${iso.iso}`, W - 178, H - 19);
+
+    this.hudTex.needsUpdate = true;
+  }
+
+  render(renderer, dt, elapsed) {
+    this.syncUniforms(dt, elapsed);
+
+    const prevTarget = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.renderTarget);
+    renderer.render(this.vfScene, this.vfCam);
+    renderer.setRenderTarget(prevTarget);
+  }
+
+  syncUniforms(dt, elapsed) {
+    const lerpSpeed = Math.min(1, dt * 11.0);
+    this.uniforms.uZoom.value += (this.targets.zoom - this.uniforms.uZoom.value) * lerpSpeed;
+    this.uniforms.uFisheyeMix.value += (this.targets.fisheyeMix - this.uniforms.uFisheyeMix.value) * lerpSpeed;
+    this.uniforms.uDistortion.value += (this.targets.distortion - this.uniforms.uDistortion.value) * lerpSpeed;
+    this.uniforms.uAperture.value += (this.targets.aperture - this.uniforms.uAperture.value) * lerpSpeed;
+    this.uniforms.uDofMultiplier.value += (this.targets.dofMultiplier - this.uniforms.uDofMultiplier.value) * lerpSpeed;
+    this.uniforms.uFocusDepth.value += (this.targets.focusDepth - this.uniforms.uFocusDepth.value) * lerpSpeed;
+    this.uniforms.uShutterBlur.value += (this.targets.shutterBlur - this.uniforms.uShutterBlur.value) * lerpSpeed;
+    this.uniforms.uExposureStops.value += (this.targets.exposureStops - this.uniforms.uExposureStops.value) * lerpSpeed;
+    this.uniforms.uIsoNoise.value += (this.targets.isoNoise - this.uniforms.uIsoNoise.value) * lerpSpeed;
+    this.uniforms.uTime.value = elapsed;
+  }
+
+  /**
+   * Renders the optical shader cleanly at native retina sharpness into an on-screen 3:2 viewport rect
+   * when Camera Viewfinder HUD Mode is active.
+   */
+  renderDirectViewport(renderer, cssX, cssYFromBottom, cssW, cssH, dt, elapsed) {
+    this.syncUniforms(dt, elapsed);
+    const prevTarget = renderer.getRenderTarget();
+    renderer.setRenderTarget(null);
+    renderer.setScissorTest(true);
+    renderer.setViewport(cssX, cssYFromBottom, cssW, cssH);
+    renderer.setScissor(cssX, cssYFromBottom, cssW, cssH);
+    renderer.render(this.vfScene, this.vfCam);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+    renderer.setRenderTarget(prevTarget);
+  }
+}
