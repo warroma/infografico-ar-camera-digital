@@ -226,9 +226,63 @@
     <section class="bottom-deck" id="bottom-deck" aria-label="Controles da câmera Sony α6700">
       <!-- Floating Focus Action Strip during Visor or Sensor inspection -->
       <div class="visor-quick-bar" id="visor-quick-bar" hidden>
-        <button type="button" class="quick-pill" id="btn-quick-lcd" aria-pressed="false">LCD Lateral</button>
-        <button type="button" class="quick-pill" id="btn-quick-sensor" aria-pressed="false">Ver Sensor</button>
-        <button type="button" class="quick-pill quick-pill-primary" id="btn-quick-return">Retornar</button>
+        <div class="scale-scene-strip" role="group" aria-label="Trocar cena por distância">
+          <button
+            type="button"
+            class="scale-scene-btn is-active"
+            data-preset="0"
+            aria-pressed="true"
+            aria-label="Próximo: Joaninha (Macro)"
+            title="Próximo · Joaninha (Macro)"
+          >
+            <svg class="scale-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 6.5a3 3 0 0 1 6 0" />
+              <path d="M10.2 4.2 8.5 2.5M13.8 4.2 15.5 2.5" />
+              <ellipse cx="12" cy="13.5" rx="5.5" ry="6.5" />
+              <line x1="12" y1="7" x2="12" y2="20" />
+              <circle cx="9.6" cy="11.5" r="0.85" fill="currentColor" stroke="none" />
+              <circle cx="14.4" cy="11.5" r="0.85" fill="currentColor" stroke="none" />
+              <circle cx="9.8" cy="15.4" r="0.85" fill="currentColor" stroke="none" />
+              <circle cx="14.2" cy="15.4" r="0.85" fill="currentColor" stroke="none" />
+              <path d="M6.5 10.5 4 9.5M6.3 14 3.5 14M6.9 17.5 4.4 18.8" />
+              <path d="M17.5 10.5 20 9.5M17.7 14 20.5 14M17.1 17.5 19.6 18.8" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="scale-scene-btn"
+            data-preset="1"
+            aria-pressed="false"
+            aria-label="Médio: Skatista (Ação)"
+            title="Médio · Skatista (Ação)"
+          >
+            <svg class="scale-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 11.2 5.2 13h13.6l2.7-1.8" />
+              <circle cx="7.5" cy="16" r="1.8" />
+              <circle cx="16.5" cy="16" r="1.8" />
+              <line x1="7.5" y1="13" x2="7.5" y2="14.2" />
+              <line x1="16.5" y1="13" x2="16.5" y2="14.2" />
+              <path d="M3 8.2h4.2M4.5 6h2.7" opacity="0.55" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="scale-scene-btn"
+            data-preset="2"
+            aria-pressed="false"
+            aria-label="Longe: Montanha (Paisagem)"
+            title="Longe · Montanha (Paisagem)"
+          >
+            <svg class="scale-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 18.5 9.2 7.2l4.1 6.7 2.8-4.2 5.4 8.8Z" />
+              <path d="M7.1 10.8 9.2 12l2.1-1.3" />
+            </svg>
+          </button>
+        </div>
+        <span class="quick-sep" aria-hidden="true"></span>
+        <button type="button" class="quick-pill" id="btn-quick-lcd" aria-pressed="false">LCD</button>
+        <button type="button" class="quick-pill" id="btn-quick-sensor" aria-pressed="false">Sensor</button>
+        <button type="button" class="quick-pill quick-pill-primary" id="btn-quick-return">Voltar</button>
       </div>
 
       <!-- Frameless Contextual Parameter Drawer (collapsed by default on phones) -->
@@ -236,18 +290,48 @@
         <!-- Tab 1: Plano & Sensor -->
         <div id="panel-scene" role="tabpanel" aria-labelledby="tab-scene" hidden>
           <div class="panel-inner">
-            <div class="preset-grid" role="group" aria-label="Três planos de distância fotográfica">
-              <button type="button" class="preset-btn is-active" data-preset="0">
-                <strong>01 · Macro</strong>
-                <span>Joaninha</span>
+            <div class="preset-grid" role="group" aria-label="Três escalas de distância fotográfica">
+              <button type="button" class="preset-btn is-active" data-preset="0" aria-pressed="true">
+                <svg class="preset-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 6.5a3 3 0 0 1 6 0" />
+                  <path d="M10.2 4.2 8.5 2.5M13.8 4.2 15.5 2.5" />
+                  <ellipse cx="12" cy="13.5" rx="5.5" ry="6.5" />
+                  <line x1="12" y1="7" x2="12" y2="20" />
+                  <circle cx="9.6" cy="11.5" r="0.85" fill="currentColor" stroke="none" />
+                  <circle cx="14.4" cy="11.5" r="0.85" fill="currentColor" stroke="none" />
+                  <circle cx="9.8" cy="15.4" r="0.85" fill="currentColor" stroke="none" />
+                  <circle cx="14.2" cy="15.4" r="0.85" fill="currentColor" stroke="none" />
+                  <path d="M6.5 10.5 4 9.5M6.3 14 3.5 14M6.9 17.5 4.4 18.8" />
+                  <path d="M17.5 10.5 20 9.5M17.7 14 20.5 14M17.1 17.5 19.6 18.8" />
+                </svg>
+                <div class="preset-copy">
+                  <strong>Próximo</strong>
+                  <span>Joaninha</span>
+                </div>
               </button>
-              <button type="button" class="preset-btn" data-preset="1">
-                <strong>02 · Médio</strong>
-                <span>Skatista</span>
+              <button type="button" class="preset-btn" data-preset="1" aria-pressed="false">
+                <svg class="preset-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2.5 11.2 5.2 13h13.6l2.7-1.8" />
+                  <circle cx="7.5" cy="16" r="1.8" />
+                  <circle cx="16.5" cy="16" r="1.8" />
+                  <line x1="7.5" y1="13" x2="7.5" y2="14.2" />
+                  <line x1="16.5" y1="13" x2="16.5" y2="14.2" />
+                  <path d="M3 8.2h4.2M4.5 6h2.7" opacity="0.55" />
+                </svg>
+                <div class="preset-copy">
+                  <strong>Médio</strong>
+                  <span>Skate</span>
+                </div>
               </button>
-              <button type="button" class="preset-btn" data-preset="2">
-                <strong>03 · Paisagem</strong>
-                <span>Alpes</span>
+              <button type="button" class="preset-btn" data-preset="2" aria-pressed="false">
+                <svg class="preset-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2.5 18.5 9.2 7.2l4.1 6.7 2.8-4.2 5.4 8.8Z" />
+                  <path d="M7.1 10.8 9.2 12l2.1-1.3" />
+                </svg>
+                <div class="preset-copy">
+                  <strong>Longe</strong>
+                  <span>Montanha</span>
+                </div>
               </button>
             </div>
 
@@ -341,6 +425,10 @@
                   <output for="slider-iso" id="out-iso">ISO 800</output>
                 </div>
                 <input type="range" id="slider-iso" min="0" max="8" step="1" value="3" />
+                <div class="slider-scale-ends" aria-hidden="true">
+                  <span>MÍN · 100</span>
+                  <span>MÁX · 25600</span>
+                </div>
               </div>
             </div>
 

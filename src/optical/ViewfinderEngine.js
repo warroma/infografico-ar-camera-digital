@@ -89,53 +89,110 @@ const FRAG_SHADER = /* glsl */ `
     vec2 safeAuxUv = clamp(baseUv, vec2(0.003), vec2(0.997));
     vec4 auxSample = texture2D(uAuxTex, safeAuxUv);
     float depth = auxSample.r;
-    float motionMag = auxSample.g * uShutterBlur;
-    float motionAngle = auxSample.b * 6.2831853;
+    float centerMotionRaw = auxSample.g;
+    float centerAngle = auxSample.b * 6.2831853;
 
-    // Scale motion vector inversely with zoom so telephoto magnifies apparent motion realistically!
-    float motionScale = mix(0.038, 0.016, smoothstep(1.0, 10.0, uZoom));
-    vec2 motionVec = vec2(cos(motionAngle), -sin(motionAngle)) * motionScale * motionMag;
+    // Scatter-as-gather neighborhood probe so fast-moving subjects (e.g. skateboarder!) smear vividly across static background!
+    float shutterPow = pow(clamp(uShutterBlur, 0.0, 1.0), 1.15);
+    // Generous screen-space directional sweep (up to ~20% of frame width at 1/2s!), normalized by zoom
+    float baseSweep = (0.195 * shutterPow) / max(uZoom * 0.85, 0.9);
+    // Subtle handheld camera-shake blur kicks in below 1/30s (shutterPow > 0.65)
+    float handheldShake = smoothstep(0.58, 1.0, uShutterBlur) * (0.022 / max(sqrt(uZoom), 1.0));
+
+    // Probe along horizontal/diagonal & vertical axes to detect nearby moving subject bleeding into current pixel
+    float neighborMotion = centerMotionRaw;
+    float activeAngle = centerAngle;
+    if (shutterPow > 0.04 && imageCircleMask > 0.002) {
+      vec2 probeDirs[4];
+      probeDirs[0] = vec2(1.0, -0.18);
+      probeDirs[1] = vec2(-1.0, 0.18);
+      probeDirs[2] = vec2(0.0, 1.0);
+      probeDirs[3] = vec2(0.0, -1.0);
+      for (int p = 0; p < 4; p++) {
+        vec4 pAux1 = texture2D(uAuxTex, clamp(baseUv + probeDirs[p] * (baseSweep * 0.45), vec2(0.003), vec2(0.997)));
+        vec4 pAux2 = texture2D(uAuxTex, clamp(baseUv + probeDirs[p] * (baseSweep * 0.85), vec2(0.003), vec2(0.997)));
+        if (pAux1.g > neighborMotion) {
+          neighborMotion = pAux1.g;
+          activeAngle = pAux1.b * 6.2831853;
+        }
+        if (pAux2.g * 0.85 > neighborMotion) {
+          neighborMotion = pAux2.g * 0.85;
+          activeAngle = pAux2.b * 6.2831853;
+        }
+      }
+    }
+
+    vec2 motionDir = vec2(cos(activeAngle), -sin(activeAngle));
+    vec2 subjectMotionVec = motionDir * (baseSweep * neighborMotion);
+    vec2 shakeVec = vec2(0.82, 0.57) * handheldShake;
 
     // 2. Optical Circle of Confusion (Depth of Field from Aperture f-stop & Focal Length)
     float defocus = abs(depth - uFocusDepth);
     float rawCoc = (defocus * uDofMultiplier * 1.85) / pow(uAperture, 0.90);
     float diffraction = smoothstep(16.0, 32.0, uAperture) * (0.0022 / max(sqrt(uZoom), 1.0));
-    // Coc radius in UV space of current view, scaled down by zoom so screen-space bokeh grows authentically with focal length!
     float screenCoc = clamp(rawCoc * 0.026, 0.0, 0.038);
     float uvCoc = (screenCoc / max(uZoom, 1.0)) + diffraction;
 
-    // 3. 24-Tap Golden-Angle Optical Bokeh + Directional Shutter Motion Blur in Linear Light
-    vec3 accumLin = vec3(0.0);
+    // 3A. Golden-Angle Optical Bokeh (16 taps in Linear Light)
+    vec3 bokehLin = vec3(0.0);
     float totalW = 0.0;
 
     if (imageCircleMask > 0.002) {
-      for (int i = 0; i < 24; i++) {
+      for (int i = 0; i < 16; i++) {
         float fi = float(i);
-        float fracIdx = fi / 23.0;
+        float fracIdx = fi / 15.0;
 
         float theta = fi * 2.39996323;
         float rad = sqrt(fracIdx) * uvCoc;
         vec2 bokehOff = vec2(cos(theta), sin(theta) * 1.5) * rad;
-        vec2 shutterOff = motionVec * (fracIdx - 0.5);
 
-        vec2 sUv = baseUv + bokehOff + shutterOff;
+        vec2 sUv = baseUv + bokehOff;
         vec3 sLin = sampleDualScaleLinear(sUv);
         float sDepth = texture2D(uAuxTex, clamp(sUv, vec2(0.003), vec2(0.997))).r;
 
         float sDefocus = abs(sDepth - uFocusDepth);
         float depthGate = mix(1.0, smoothstep(0.0, 0.07, sDefocus + 0.018), step(0.004, screenCoc));
 
-        // Bright specular highlights bloom into round optical bokeh discs in linear space!
         float lumaLin = dot(sLin, vec3(0.2126, 0.7152, 0.0722));
         float highlightBoost = 1.0 + lumaLin * 3.8 * (screenCoc * 45.0);
 
         float w = max(0.12, depthGate * highlightBoost);
-        accumLin += sLin * w;
+        bokehLin += sLin * w;
         totalW += w;
       }
     }
 
-    vec3 linearPhoto = (totalW > 0.0) ? (accumLin / totalW) : vec3(0.0);
+    vec3 sharpOrBokehLin = (totalW > 0.0) ? (bokehLin / totalW) : vec3(0.0);
+
+    // 3B. Dedicated 17-Tap Physical Shutter Motion Blur Pass (dramatic streak on moving skater/waterfall + slow-shutter shake!)
+    vec3 linearPhoto = sharpOrBokehLin;
+    float totalBlurLen = length(subjectMotionVec) + handheldShake;
+    if (imageCircleMask > 0.002 && totalBlurLen > 0.0018) {
+      vec3 motionAccum = vec3(0.0);
+      float motionW = 0.0;
+      for (int k = -8; k <= 8; k++) {
+        float tNorm = float(k) / 8.0; // -1 .. +1
+        // Bias slightly trailing behind direction of motion for authentic action streak feel
+        vec2 mOff = subjectMotionVec * (tNorm * 0.92 - 0.08) + shakeVec * tNorm;
+        vec2 mUv = baseUv + mOff;
+        vec4 mAux = texture2D(uAuxTex, clamp(mUv, vec2(0.003), vec2(0.997)));
+        vec3 mLin = (k == 0) ? sharpOrBokehLin : sampleDualScaleLinear(mUv);
+
+        // Moving taps bleed freely across background; static background taps only blur via handheldShake!
+        float tapIsMoving = smoothstep(0.12, 0.55, max(centerMotionRaw, mAux.g));
+        float gaussianFalloff = exp(-tNorm * tNorm * 1.15);
+        float w = (k == 0)
+          ? (1.0 - 0.55 * tapIsMoving * shutterPow)
+          : (gaussianFalloff * mix(smoothstep(0.58, 1.0, uShutterBlur) * 0.65, 1.0, tapIsMoving));
+
+        motionAccum += mLin * w;
+        motionW += w;
+      }
+      if (motionW > 0.001) {
+        linearPhoto = motionAccum / motionW;
+      }
+    }
+
     linearPhoto *= lensVignette * imageCircleMask;
 
     // 4. Physical Exposure Value (EV) Gain — ISO, Shutter & Aperture truly darken & brighten!

@@ -23,10 +23,26 @@
           img.onload = res;
           img.onerror = rej;
         });
-        log(`Imagem carregada: ${img.naturalWidth}x${img.naturalHeight}`);
+        // Downscale to optimal 1024px width for fast, partial-frame-resilient mobile MindAR tracking
+        const targetW = 1024;
+        const targetH = Math.round((targetW * img.naturalHeight) / img.naturalWidth);
+        const off = document.createElement('canvas');
+        off.width = targetW;
+        off.height = targetH;
+        const ctx = off.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const targetImg = new Image();
+        targetImg.src = off.toDataURL('image/png');
+        await new Promise((res, rej) => {
+          targetImg.onload = res;
+          targetImg.onerror = rej;
+        });
+        log(`Imagem otimizada: ${targetImg.naturalWidth}x${targetImg.naturalHeight}`);
 
         const compiler = new Compiler();
-        await compiler.compileImageTargets([img], (progress) => {
+        await compiler.compileImageTargets([targetImg], (progress) => {
           if (Math.round(progress) % 20 === 0) log(`Progresso: ${progress.toFixed(0)}%`);
         });
         const exported = await compiler.exportData();

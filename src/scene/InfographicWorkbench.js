@@ -6,7 +6,10 @@ import {
   LENSES,
   APERTURES,
   SHUTTERS,
+  SHUTTER_RUNNER_ICONS,
   ISOS,
+  ISO_ARC_SPEC,
+  isoNormToArcPt,
   SENSOR_FORMATS,
   EXPOSURE_TRIANGLE_BOUNDS_PT,
   CAMERA_HERO_UV,
@@ -83,8 +86,10 @@ export class InfographicWorkbench {
   }
 
   buildVectorHighlights() {
-    // 1. Exact Active Lens Vector Cone Highlight (matches Illustrator uuid 1268..1274!)
-    this.fovOriginLocal = this.uvToLocal(LENS_FAN_ORIGIN_UV[0], LENS_FAN_ORIGIN_UV[1], 0.020);
+    this.orbitalReticles = [];
+
+    // 1. Exact Active Lens Vector Cone Highlight (matches Illustrator uuid 3036..3042)
+    this.fovOriginLocal = this.uvToLocal(LENS_FAN_ORIGIN_UV[0], LENS_FAN_ORIGIN_UV[1], 0.011);
 
     this.activeConeFill = new THREE.Mesh(
       new THREE.BufferGeometry(),
@@ -93,7 +98,10 @@ export class InfographicWorkbench {
         transparent: true,
         opacity: 0.16,
         side: THREE.DoubleSide,
-        depthWrite: false
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
       })
     );
     this.group.add(this.activeConeFill);
@@ -104,19 +112,22 @@ export class InfographicWorkbench {
     );
     this.group.add(this.activeConeOutline);
 
-    // Subtle editorial monochrome indicators on bottom mm labels & top degree labels
-    this.lensBotDot = this.makeIndicatorDot(0.082, 0xf4f4f2);
-    this.lensTopDot = this.makeIndicatorDot(0.072, 0xf4f4f2);
+    // Compact counter-rotating orbital reticles on bottom mm labels & top degree labels
+    this.lensBotDot = this.createOrbitalReticle({ baseR: 0.072, speedScale: 1.0, compact: true });
+    this.lensTopDot = this.createOrbitalReticle({ baseR: 0.062, speedScale: -0.9, compact: true });
 
-    // 2. Exact Active Sensor Format Rectangle Highlight (matches Illustrator uuid 1252..1258!)
+    // 2. Exact Active Sensor Format Rectangle Highlight (matches Illustrator uuid 3018..3024)
     this.sensorRectFill = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.14,
+        opacity: 0.15,
         side: THREE.DoubleSide,
-        depthWrite: false
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
       })
     );
     this.sensorRectFill.rotation.x = -Math.PI * 0.5;
@@ -130,14 +141,39 @@ export class InfographicWorkbench {
     this.sensorRectBorder.visible = false;
     this.group.add(this.sensorRectBorder);
 
-    // 3. Active Optical Viewfinder Reticle Markers for the Curved Arcs around Sony α6700
-    this.apertureMarker = this.makeIndicatorRing(0.088, 0.114, 0xf4f4f2);
-    this.shutterMarker = this.makeIndicatorRing(0.084, 0.110, 0xf4f4f2);
-    this.isoMarker = this.makeIndicatorRing(0.068, 0.094, 0xe52b2b);
+    // 3. Semi-Circular Continuous ISO Vector Slider Track + Active Fill + Orbital Handle (uuid 110567)
+    this.isoTrackOutline = this.buildIsoTrackOutline();
+    this.group.add(this.isoTrackOutline);
+
+    this.isoArcFill = new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshBasicMaterial({
+        color: 0xf4f4f2,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      })
+    );
+    this.group.add(this.isoArcFill);
+
+    this.isoArcOutline = new THREE.LineLoop(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({ color: 0xf4f4f2, transparent: true, opacity: 0.94 })
+    );
+    this.group.add(this.isoArcOutline);
+
+    // 4. Counter-Rotating Orbital Reticles for All Circular Selections (Aperture, Shutter, ISO Handle)
+    this.apertureMarker = this.createOrbitalReticle({ baseR: 0.125, speedScale: 1.05, accentColor: 0xf4f4f2 });
+    this.shutterMarker = this.createOrbitalReticle({ baseR: 0.122, speedScale: -0.95, accentColor: 0xe52b2b });
+    this.isoMarker = this.createOrbitalReticle({ baseR: 0.118, speedScale: 1.15, accentColor: 0xe52b2b });
 
     // Vertical sliding diaphragm indicator inside the Objetivas lens illustration (uuid 3213)
     this.lensDiaBar = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.32, 0.042),
+      new THREE.PlaneGeometry(0.32, 0.038),
       new THREE.MeshBasicMaterial({
         color: 0xe52b2b,
         transparent: true,
@@ -152,7 +188,7 @@ export class InfographicWorkbench {
     this.lensDiaBar.rotation.x = -Math.PI * 0.5;
     this.group.add(this.lensDiaBar);
 
-    // 4. 3D Joystick Puck inside the finalized Exposure Triangle (uuid 3491)
+    // 5. Exact Exposure Triangle Vector Outline + Counter-Rotating Orbital Puck (uuid 3491)
     const [tLeft, tTop, tRight, tBot] = EXPOSURE_TRIANGLE_BOUNDS_PT;
     const tMidX = (tLeft + tRight) * 0.5;
     this.triVerticesPt = {
@@ -161,15 +197,40 @@ export class InfographicWorkbench {
       iso:      [tLeft + 10, tBot - 8]     // Bottom-left vertex: ISO
     };
 
-    this.triPuck = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.064, 0.064, 0.024, 20),
-      new THREE.MeshBasicMaterial({ color: 0xf4f4f2 })
+    const pTop = this.ptToLocal(tMidX, tTop + 2, 0.011);
+    const pRight = this.ptToLocal(tRight - 2, tBot - 2, 0.011);
+    const pLeft = this.ptToLocal(tLeft + 2, tBot - 2, 0.011);
+    const triGeo = new THREE.BufferGeometry().setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute([
+        pTop.x, pTop.y, pTop.z,
+        pRight.x, pRight.y, pRight.z,
+        pLeft.x, pLeft.y, pLeft.z
+      ], 3)
     );
+    this.triVectorBorder = new THREE.LineLoop(
+      triGeo,
+      new THREE.LineBasicMaterial({ color: 0xf4f4f2, transparent: true, opacity: 0.52 })
+    );
+    this.group.add(this.triVectorBorder);
+
+    this.triPuck = new THREE.Mesh(
+      new THREE.CircleGeometry(0.044, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xf4f4f2,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+      })
+    );
+    this.triPuck.rotation.x = -Math.PI * 0.5;
     this.group.add(this.triPuck);
 
-    this.triPuckHalo = this.makeIndicatorRing(0.086, 0.114, 0xe52b2b);
+    this.triPuckHalo = this.createOrbitalReticle({ baseR: 0.112, speedScale: 1.1, accentColor: 0xe52b2b });
 
-    // 5. Monochrome Optical Light Emergence Portal Rings anchored at printed E-mount
+    // 6. Monochrome Optical Light Emergence Portal Rings anchored at printed E-mount
     this.emergencePulse = null;
     this.emergenceRingMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -181,7 +242,7 @@ export class InfographicWorkbench {
     });
     this.emergenceRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.40, 48), this.emergenceRingMat);
     this.emergenceRing.rotation.x = -Math.PI * 0.5;
-    this.emergenceRing.position.set(this.heroAnchorLocal.x, 0.026, this.heroAnchorLocal.z);
+    this.emergenceRing.position.set(this.heroAnchorLocal.x, 0.014, this.heroAnchorLocal.z);
     this.emergenceRing.visible = false;
     this.group.add(this.emergenceRing);
 
@@ -195,39 +256,157 @@ export class InfographicWorkbench {
     });
     this.emergenceOuterRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.46, 48), this.emergenceOuterMat);
     this.emergenceOuterRing.rotation.x = -Math.PI * 0.5;
-    this.emergenceOuterRing.position.set(this.heroAnchorLocal.x, 0.025, this.heroAnchorLocal.z);
+    this.emergenceOuterRing.position.set(this.heroAnchorLocal.x, 0.013, this.heroAnchorLocal.z);
     this.emergenceOuterRing.visible = false;
     this.group.add(this.emergenceOuterRing);
   }
 
-  makeIndicatorDot(radius, colorHex) {
-    const m = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 0.55, radius, 20),
-      new THREE.MeshBasicMaterial({
+  /**
+   * Builds a clean, Swiss/HUD counter-rotating multi-arc circular reticle inspired by concentric
+   * segmented rings rotating in opposite directions (clean, architectural, low poly).
+   */
+  createOrbitalReticle({ baseR = 0.115, accentColor = 0xe52b2b, speedScale = 1.0, compact = false } = {}) {
+    const root = new THREE.Group();
+    const layers = [];
+
+    const makeArcMesh = (innerR, outerR, startRad, lenRad, colorHex, opacity = 0.92) => {
+      const geo = new THREE.RingGeometry(innerR, outerR, 28, 1, startRad, lenRad);
+      const mat = new THREE.MeshBasicMaterial({
         color: colorHex,
         transparent: true,
-        opacity: 0.9,
-        side: THREE.DoubleSide
-      })
-    );
-    m.rotation.x = -Math.PI * 0.5;
-    this.group.add(m);
-    return m;
+        opacity,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI * 0.5;
+      return mesh;
+    };
+
+    // Layer 1 (outer): bold architectural segmented arcs spinning clockwise
+    const outerGrp = new THREE.Group();
+    outerGrp.add(makeArcMesh(baseR * 0.98, baseR * 1.15, 0.20, 1.48, 0xf4f4f2, 0.94));
+    outerGrp.add(makeArcMesh(baseR * 0.98, baseR * 1.15, 2.38, 0.92, 0xf4f4f2, 0.86));
+    if (!compact) {
+      outerGrp.add(makeArcMesh(baseR * 1.02, baseR * 1.07, 4.05, 1.25, 0xf4f4f2, 0.56));
+    }
+    root.add(outerGrp);
+    layers.push({ group: outerGrp, speed: 0.68 * speedScale });
+
+    // Layer 2 (middle): ultra-crisp hairline arcs spinning counter-clockwise
+    const midGrp = new THREE.Group();
+    midGrp.add(makeArcMesh(baseR * 0.81, baseR * 0.86, 0.82, 2.15, 0xf4f4f2, 0.78));
+    midGrp.add(makeArcMesh(baseR * 0.81, baseR * 0.86, 3.78, 1.42, 0xf4f4f2, 0.60));
+    root.add(midGrp);
+    layers.push({ group: midGrp, speed: -1.16 * speedScale });
+
+    // Layer 3 (inner): bold accent segmented arc spinning clockwise + delicate inner arc counter-clockwise
+    if (!compact) {
+      const innerGrp = new THREE.Group();
+      innerGrp.add(makeArcMesh(baseR * 0.60, baseR * 0.72, 0.12, 1.62, accentColor, 0.94));
+      innerGrp.add(makeArcMesh(baseR * 0.63, baseR * 0.69, 2.82, 1.28, 0xf4f4f2, 0.72));
+      root.add(innerGrp);
+      layers.push({ group: innerGrp, speed: 1.58 * speedScale });
+
+      const coreGrp = new THREE.Group();
+      coreGrp.add(makeArcMesh(baseR * 0.46, baseR * 0.51, 1.35, 1.75, 0xf4f4f2, 0.52));
+      root.add(coreGrp);
+      layers.push({ group: coreGrp, speed: -2.05 * speedScale });
+    }
+
+    this.group.add(root);
+    this.orbitalReticles.push({ root, layers });
+    return root;
   }
 
-  makeIndicatorRing(innerR, outerR, colorHex) {
-    const m = new THREE.Mesh(
-      new THREE.RingGeometry(innerR, outerR, 24),
-      new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 0.95,
-        side: THREE.DoubleSide
-      })
+  /**
+   * Builds a subtle full-length vector border matching the printed semi-circular ISO groove
+   * (Moon min 136° to Sun max 44°) so the entire bar reads as one curved slider track.
+   */
+  buildIsoTrackOutline() {
+    const { angleMinDeg, angleMaxDeg, rInnerPt, rOuterPt, centerPt } = ISO_ARC_SPEC;
+    const [cx, cy] = centerPt;
+    const segs = 30;
+    const outerLoop = [];
+    const innerLoop = [];
+
+    for (let i = 0; i <= segs; i++) {
+      const deg = angleMinDeg + (angleMaxDeg - angleMinDeg) * (i / segs);
+      const rad = (deg * Math.PI) / 180;
+      outerLoop.push(this.ptToLocal(cx + Math.cos(rad) * rOuterPt, cy + Math.sin(rad) * rOuterPt, 0.010));
+      innerLoop.push(this.ptToLocal(cx + Math.cos(rad) * rInnerPt, cy + Math.sin(rad) * rInnerPt, 0.010));
+    }
+
+    const verts = [];
+    outerLoop.forEach((p) => verts.push(p.x, p.y, p.z));
+    for (let i = innerLoop.length - 1; i >= 0; i--) {
+      const p = innerLoop[i];
+      verts.push(p.x, p.y, p.z);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    return new THREE.LineLoop(
+      geo,
+      new THREE.LineBasicMaterial({ color: 0xf4f4f2, transparent: true, opacity: 0.34 })
     );
-    m.rotation.x = -Math.PI * 0.5;
-    this.group.add(m);
-    return m;
+  }
+
+  /**
+   * Updates the semi-circular curved ISO vector progress bar matching Illustrator uuid 110567
+   * from Moon (min = 136°) to current ISO slider position tNorm ∈ [0, 1] (Sun max = 44°).
+   */
+  updateIsoArcSlider(tNorm) {
+    const t = Math.max(0.02, Math.min(1.0, tNorm));
+    const { angleMinDeg, angleMaxDeg, rInnerPt, rOuterPt } = ISO_ARC_SPEC;
+    const endDeg = angleMinDeg - t * (angleMinDeg - angleMaxDeg);
+    const segs = Math.max(6, Math.round(t * 28));
+
+    const triVerts = [];
+    const outerLoop = [];
+    const innerLoop = [];
+
+    for (let i = 0; i <= segs; i++) {
+      const frac = i / segs;
+      const deg = angleMinDeg + (endDeg - angleMinDeg) * frac;
+      const rad = (deg * Math.PI) / 180;
+      const [cx, cy] = ISO_ARC_SPEC.centerPt;
+      const pIn = this.ptToLocal(cx + Math.cos(rad) * rInnerPt, cy + Math.sin(rad) * rInnerPt, 0.010);
+      const pOut = this.ptToLocal(cx + Math.cos(rad) * rOuterPt, cy + Math.sin(rad) * rOuterPt, 0.010);
+      outerLoop.push(pOut);
+      innerLoop.push(pIn);
+    }
+
+    for (let i = 0; i < segs; i++) {
+      const i0 = innerLoop[i];
+      const o0 = outerLoop[i];
+      const o1 = outerLoop[i + 1];
+      const i1 = innerLoop[i + 1];
+      triVerts.push(
+        i0.x, i0.y, i0.z, o0.x, o0.y, o0.z, o1.x, o1.y, o1.z,
+        i0.x, i0.y, i0.z, o1.x, o1.y, o1.z, i1.x, i1.y, i1.z
+      );
+    }
+
+    const lineVerts = [];
+    outerLoop.forEach((p) => lineVerts.push(p.x, p.y + 0.001, p.z));
+    for (let i = innerLoop.length - 1; i >= 0; i--) {
+      const p = innerLoop[i];
+      lineVerts.push(p.x, p.y + 0.001, p.z);
+    }
+
+    this.isoArcFill.geometry.dispose();
+    const fillGeo = new THREE.BufferGeometry();
+    fillGeo.setAttribute('position', new THREE.Float32BufferAttribute(triVerts, 3));
+    this.isoArcFill.geometry = fillGeo;
+
+    this.isoArcOutline.geometry.dispose();
+    const outGeo = new THREE.BufferGeometry();
+    outGeo.setAttribute('position', new THREE.Float32BufferAttribute(lineVerts, 3));
+    this.isoArcOutline.geometry = outGeo;
   }
 
   updateLensSectorGeometry(lensSpec) {
@@ -276,8 +455,8 @@ export class InfographicWorkbench {
     }
 
     const [l, t, r, b] = fmt.rectBoundsPt;
-    const pTL = this.ptToLocal(l, t, 0.022);
-    const pBR = this.ptToLocal(r, b, 0.022);
+    const pTL = this.ptToLocal(l, t, 0.011);
+    const pBR = this.ptToLocal(r, b, 0.011);
     const w = Math.abs(pBR.x - pTL.x);
     const h = Math.abs(pBR.z - pTL.z);
     const cx = (pTL.x + pBR.x) * 0.5;
@@ -285,13 +464,13 @@ export class InfographicWorkbench {
 
     this.sensorRectFill.visible = true;
     this.sensorRectFill.scale.set(w, h, 1);
-    this.sensorRectFill.position.set(cx, 0.020, cz);
+    this.sensorRectFill.position.set(cx, 0.011, cz);
 
     const borderPts = [
-      pTL.x, 0.024, pTL.z,
-      pBR.x, 0.024, pTL.z,
-      pBR.x, 0.024, pBR.z,
-      pTL.x, 0.024, pBR.z
+      pTL.x, 0.012, pTL.z,
+      pBR.x, 0.012, pTL.z,
+      pBR.x, 0.012, pBR.z,
+      pTL.x, 0.012, pBR.z
     ];
     this.sensorRectBorder.geometry.dispose();
     const bGeo = new THREE.BufferGeometry();
@@ -310,28 +489,33 @@ export class InfographicWorkbench {
     const iso = ISOS[state.isoIdx];
     const fmt = SENSOR_FORMATS[state.formatIdx];
 
-    // 1. Continuous Lens cone + top/bottom dots
+    // 1. Continuous Lens cone + compact orbital reticles on top/bottom labels (flush at yLift=0.012!)
     this.updateLensSectorGeometry(lens);
-    this.lensBotDot.position.copy(this.uvToLocal(lens.hotspotUV[0], lens.hotspotUV[1], 0.022));
-    this.lensTopDot.position.copy(this.uvToLocal(lens.topUV[0], lens.topUV[1], 0.022));
+    this.lensBotDot.position.copy(this.uvToLocal(lens.hotspotUV[0], lens.hotspotUV[1], 0.012));
+    this.lensTopDot.position.copy(this.uvToLocal(lens.topUV[0], lens.topUV[1], 0.012));
 
-    // 2. Sensor Format box
+    // 2. Sensor Format exact vector box
     this.updateSensorRectHighlight(fmt);
 
-    // 3. Curved Arcs around Sony α6700 + vertical diaphragm bar on Objetivas lens barrel (uuid 3213)
-    this.apertureMarker.position.copy(this.uvToLocal(ap.hotspotUV[0], ap.hotspotUV[1], 0.042));
-    this.shutterMarker.position.copy(this.uvToLocal(sh.hotspotUV[0], sh.hotspotUV[1], 0.042));
-    this.isoMarker.position.copy(this.uvToLocal(iso.hotspotUV[0], iso.hotspotUV[1], 0.042));
+    // 3. Curved Arcs around Sony α6700 (flush yLift=0.012 eliminates oblique parallax!)
+    this.apertureMarker.position.copy(this.uvToLocal(ap.hotspotUV[0], ap.hotspotUV[1], 0.012));
+    this.shutterMarker.position.copy(this.uvToLocal(sh.hotspotUV[0], sh.hotspotUV[1], 0.012));
 
+    // Semi-circular continuous ISO vector bar fill + gliding orbital thumb
+    const isoNorm = state.isoIdx / (ISOS.length - 1);
+    this.updateIsoArcSlider(isoNorm);
+    const [isoX, isoY] = isoNormToArcPt(isoNorm);
+    this.isoMarker.position.copy(this.ptToLocal(isoX, isoY, 0.013));
+
+    // Vertical diaphragm bar on Objetivas lens barrel (uuid 3213)
     const apFrac = state.apertureIdx / (APERTURES.length - 1);
     const barYPt = 239.5 + apFrac * (352.3 - 239.5);
-    this.lensDiaBar.position.copy(this.ptToLocal(-3201.1, barYPt, 0.046));
+    this.lensDiaBar.position.copy(this.ptToLocal(-3201.1, barYPt, 0.013));
 
-    // 4. Exposure Triangle 3D Puck position from current normalized weights
-    // Open aperture (idx 0 -> 1.0), Slow shutter (idx 9 -> 1.0), High ISO (idx 8 -> 1.0)
+    // 4. Exposure Triangle 3D Puck + orbital halo
     const sA = 1 - state.apertureIdx / (APERTURES.length - 1);
     const sS = state.shutterIdx / (SHUTTERS.length - 1);
-    const sI = state.isoIdx / (ISOS.length - 1);
+    const sI = isoNorm;
     const sum = sA + sS + sI;
     const wA = sum > 0.001 ? sA / sum : 1 / 3;
     const wS = sum > 0.001 ? sS / sum : 1 / 3;
@@ -346,9 +530,9 @@ export class InfographicWorkbench {
       wS * this.triVerticesPt.shutter[1] +
       wI * this.triVerticesPt.iso[1];
 
-    const puckLocal = this.ptToLocal(pxPt, pyPt, 0.028);
+    const puckLocal = this.ptToLocal(pxPt, pyPt, 0.013);
     this.triPuck.position.copy(puckLocal);
-    this.triPuckHalo.position.set(puckLocal.x, 0.022, puckLocal.z);
+    this.triPuckHalo.position.set(puckLocal.x, 0.012, puckLocal.z);
   }
 
   /**
@@ -468,41 +652,60 @@ export class InfographicWorkbench {
       }
     }
 
-    // E. Curved Shutter Arc RIGHT of Sony α6700 (Exposição do obturador: uuid 110510)
-    if (xPt >= -2258 && xPt <= -2162 && yPt >= -142 && yPt <= 86) {
-      let bestIdx = -1;
+    // E. Exact 4 Printed Shutter Runner Icons RIGHT of Sony α6700 (uuid 110562..110511)
+    if (xPt >= -2260 && xPt <= -2162 && yPt >= -145 && yPt <= 88) {
+      let bestRunner = null;
       let bestDist = Infinity;
-      for (let idx = 0; idx < SHUTTERS.length; idx++) {
-        const [sx, sy] = SHUTTERS[idx].arcPt;
-        const d = Math.hypot(xPt - sx, yPt - sy);
+      for (let i = 0; i < SHUTTER_RUNNER_ICONS.length; i++) {
+        const icon = SHUTTER_RUNNER_ICONS[i];
+        const d = Math.hypot(xPt - icon.pt[0], yPt - icon.pt[1]);
         if (d < bestDist) {
           bestDist = d;
-          bestIdx = idx;
+          bestRunner = icon;
         }
       }
-      if (bestIdx !== -1 && bestDist <= 34) {
-        return { type: 'shutter', index: bestIdx };
+      if (bestRunner && bestDist <= 34) {
+        return {
+          type: 'shutter',
+          index: bestRunner.defaultIdx,
+          altIndex: bestRunner.altIdx
+        };
       }
     }
 
-    // F. Curved ISO Arc BELOW Sony α6700 (Sensibilidade à luz 100..3200 + moon/sun: uuid 110384/110567)
-    if (xPt >= -2695 && xPt <= -2308 && yPt >= 58 && yPt <= 208) {
-      let bestIdx = -1;
-      let bestDist = Infinity;
-      for (let idx = 0; idx < ISOS.length; idx++) {
-        const [ix, iy] = ISOS[idx].arcPt;
-        const d = Math.hypot(xPt - ix, yPt - iy);
-        if (d < bestDist) {
-          bestDist = d;
-          bestIdx = idx;
-        }
-      }
-      if (bestIdx !== -1 && bestDist <= 38) {
-        return { type: 'iso', index: bestIdx };
+    // F. Continuous Semi-Circular ISO Arc Slider BELOW Sony α6700 (uuid 110567: Moon min 136° -> Sun max 44°)
+    const [isoCx, isoCy] = ISO_ARC_SPEC.centerPt;
+    const isoR = Math.hypot(xPt - isoCx, yPt - isoCy);
+    if (isoR >= ISO_ARC_SPEC.rInnerPt - 24 && isoR <= ISO_ARC_SPEC.rOuterPt + 32) {
+      const angDeg = (Math.atan2(yPt - isoCy, xPt - isoCx) * 180) / Math.PI;
+      if (angDeg >= ISO_ARC_SPEC.angleMaxDeg - 16 && angDeg <= ISO_ARC_SPEC.angleMinDeg + 16) {
+        const tNorm = Math.max(
+          0,
+          Math.min(1, (ISO_ARC_SPEC.angleMinDeg - angDeg) / (ISO_ARC_SPEC.angleMinDeg - ISO_ARC_SPEC.angleMaxDeg))
+        );
+        return { type: 'iso', index: Math.round(tNorm * (ISOS.length - 1)) };
       }
     }
 
     return null;
+  }
+
+  /**
+   * Smooth polar drag resolution once the user has grabbed the semi-circular ISO slider,
+   * so slight radial finger drift never breaks continuous sliding from Moon (min) to Sun (max).
+   */
+  resolveIsoArcDrag(uv) {
+    const u = uv.x;
+    const v = 1.0 - uv.y;
+    const xPt = ARTBOARD_BOUNDS.left + u * ARTBOARD_BOUNDS.width;
+    const yPt = ARTBOARD_BOUNDS.top + v * ARTBOARD_BOUNDS.height;
+    const [isoCx, isoCy] = ISO_ARC_SPEC.centerPt;
+    const angDeg = (Math.atan2(yPt - isoCy, xPt - isoCx) * 180) / Math.PI;
+    const tNorm = Math.max(
+      0,
+      Math.min(1, (ISO_ARC_SPEC.angleMinDeg - angDeg) / (ISO_ARC_SPEC.angleMinDeg - ISO_ARC_SPEC.angleMaxDeg))
+    );
+    return { type: 'iso', index: Math.round(tNorm * (ISOS.length - 1)) };
   }
 
   computeBarycentricWeights(xPt, yPt) {
@@ -549,8 +752,15 @@ export class InfographicWorkbench {
     this.emergenceOuterRing.scale.setScalar(0.70);
   }
 
-  update(elapsed, dt = 0.016) {
-    this.triPuckHalo.scale.setScalar(1 + Math.sin(elapsed * 4.2) * 0.08);
+  update(elapsed, dt = 0.016, reducedMotion = false) {
+    if (!reducedMotion && this.orbitalReticles) {
+      for (let i = 0; i < this.orbitalReticles.length; i++) {
+        const { layers } = this.orbitalReticles[i];
+        for (let j = 0; j < layers.length; j++) {
+          layers[j].group.rotation.y += layers[j].speed * dt;
+        }
+      }
+    }
 
     if (this.emergencePulse) {
       this.emergencePulse.progress += dt / this.emergencePulse.duration;

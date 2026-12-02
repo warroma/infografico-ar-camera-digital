@@ -5,9 +5,10 @@ import * as THREE from 'three';
  * Returns structured permission/initialization results for explicit user feedback.
  */
 export class MindARTracker {
-  constructor({ videoEl, camera, onTargetFound, onTargetLost, onMatrixUpdate, onStatus }) {
+  constructor({ videoEl, camera, worldWidth = 8.485, onTargetFound, onTargetLost, onMatrixUpdate, onStatus }) {
     this.videoEl = videoEl;
     this.camera = camera;
+    this.worldWidth = worldWidth;
     this.onTargetFound = onTargetFound;
     this.onTargetLost = onTargetLost;
     this.onMatrixUpdate = onMatrixUpdate;
@@ -16,6 +17,7 @@ export class MindARTracker {
     this.controller = null;
     this.postMatrix = new THREE.Matrix4();
     this.tempMatrix = new THREE.Matrix4();
+    this.worldScale = 1.0;
     this.isRunning = false;
     this.isLocked = false;
   }
@@ -85,16 +87,21 @@ export class MindARTracker {
       this.controller = new Controller({
         inputWidth: this.videoEl.videoWidth,
         inputHeight: this.videoEl.videoHeight,
-        filterMinCF: 0.0008,
-        filterBeta: 0.008,
-        warmupTolerance: 3,
-        missTolerance: 6,
+        filterMinCF: 0.0002,
+        filterBeta: 0.003,
+        warmupTolerance: 2,
+        missTolerance: 35,
         maxTrack: 1,
         onUpdate: (data) => {
           if (data.type !== 'updateMatrix') return;
           const { worldMatrix } = data;
           if (worldMatrix !== null) {
             this.tempMatrix.elements = [...worldMatrix];
+            // Normalize target pixel units into Three.js workbench units (pure scale = 1, Z in -8..-45!)
+            // Uniform scaling of camera space is an exact perspective similarity transform (0px screen shift).
+            this.tempMatrix.elements[12] *= this.worldScale;
+            this.tempMatrix.elements[13] *= this.worldScale;
+            this.tempMatrix.elements[14] *= this.worldScale;
             this.tempMatrix.multiply(this.postMatrix);
             if (!this.isLocked) {
               this.isLocked = true;
@@ -110,9 +117,13 @@ export class MindARTracker {
 
       const { dimensions } = await this.controller.addImageTargets(targetMindUrl);
       const [w, h] = dimensions[0];
-      const pos = new THREE.Vector3(w / 2, w / 2 + (h - w) / 2, 0);
+      this.targetWidth = w;
+      this.targetHeight = h;
+      this.worldScale = this.worldWidth / Math.max(1, w);
+      const worldH = (h / Math.max(1, w)) * this.worldWidth;
+      const pos = new THREE.Vector3(this.worldWidth * 0.5, worldH * 0.5, 0);
       const quat = new THREE.Quaternion();
-      const scl = new THREE.Vector3(w, w, w);
+      const scl = new THREE.Vector3(1, 1, 1);
       this.postMatrix.compose(pos, quat, scl);
 
       this.syncProjection();
@@ -130,28 +141,31 @@ export class MindARTracker {
     }
   }
 
-  syncProjection() {
+  syncProjection({ focusNear = false } = {}) {
     if (!this.controller || !this.videoEl.videoWidth) return;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vw = window.visualViewport?.width ?? window.innerWidth;
+    const vh = window.visualViewport?.height ?? window.innerHeight;
     const proj = this.controller.getProjectionMatrix();
-    const inputAspect = this.controller.inputWidth / this.controller.inputHeight;
-    const viewAspect = vw / vh;
+    const inputW = this.controller.inputWidth;
+    const inputH = this.controller.inputHeight;
+    const inputAspect = inputW / inputH;
+    const viewAspect = vw / Math.max(1, vh);
 
-    let scaleRatio;
+    // Match official MindAR Three.js cover projection exact formula (handles portrait & landscape phones)
+    let renderedH;
     if (inputAspect > viewAspect) {
-      scaleRatio = vh / (vh * (this.videoEl.videoWidth / this.controller.inputWidth));
+      renderedH = vh;
     } else {
-      const h = (vw / this.controller.inputWidth) * this.controller.inputHeight;
-      scaleRatio = vh / h;
+      renderedH = (vw / inputW) * inputH;
     }
+    const scaleRatio = vh / Math.max(1, renderedH);
 
     const fov = (2 * Math.atan((1 / proj[5]) * scaleRatio) * 180) / Math.PI;
-    const far = proj[14] / (proj[10] + 1);
 
     this.camera.fov = fov;
+    // Normalized world space places poster at Z = -8..-45 units: crisp depth precision & zero far clipping at any distance!
     this.camera.near = 0.2;
-    this.camera.far = Math.min(2000, Math.max(400, far));
+    this.camera.far = 500;
     this.camera.aspect = viewAspect;
     this.camera.updateProjectionMatrix();
   }

@@ -601,6 +601,10 @@ video {
   border-color: var(--cam-red);
 }
 
+.ar-cam-badge.is-hold {
+  border-color: var(--ink-main);
+}
+
 .rec-dot {
   inline-size: 6px;
   block-size: 6px;
@@ -937,27 +941,75 @@ video {
   margin-inline: auto;
   z-index: 12;
   inline-size: fit-content;
-  max-inline-size: calc(100dvw - 1rem);
+  max-inline-size: calc(100dvw - 0.8rem);
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 0.32rem;
-  padding: 0.28rem;
+  gap: 0.28rem;
+  padding: 0.24rem;
   border-radius: 3px;
   background: var(--bg-panel);
   border: 1px solid var(--hairline-strong);
   backdrop-filter: blur(12px);
 }
 
+.scale-scene-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.scale-scene-btn {
+  min-inline-size: 38px;
+  min-block-size: 40px;
+  padding: 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-inst);
+  background: var(--bg-elevated);
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .scale-scene-btn {
+    min-inline-size: 42px;
+    min-block-size: 44px;
+  }
+}
+
+.scale-scene-btn.is-active {
+  background: var(--bg-active);
+  border-color: var(--bg-active);
+  color: var(--ink-inverted);
+}
+
+.quick-sep {
+  inline-size: 1px;
+  block-size: 22px;
+  background: var(--hairline);
+  flex: 0 0 auto;
+  margin-inline: 0.08rem;
+}
+
 .quick-pill {
-  min-block-size: 44px;
-  padding: 0 0.74rem;
+  min-block-size: 40px;
+  padding: 0 0.6rem;
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 500;
   letter-spacing: 0.04em;
   white-space: nowrap;
   background: var(--bg-elevated);
+}
+
+@media (pointer: coarse) {
+  .quick-pill {
+    min-block-size: 44px;
+    padding: 0 0.56rem;
+  }
 }
 
 .quick-pill[aria-pressed="true"],
@@ -1195,26 +1247,38 @@ video {
 .preset-btn {
   border-radius: var(--radius-inst);
   min-block-size: 46px;
-  padding: 0.38rem 0.5rem;
+  padding: 0.38rem 0.48rem;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0.06rem;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.44rem;
   text-align: start;
   line-height: 1.18;
   background: transparent;
 }
 
+.preset-ico {
+  flex: 0 0 auto;
+  opacity: 0.92;
+}
+
+.preset-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.04rem;
+  min-inline-size: 0;
+}
+
 .preset-btn strong {
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 600;
   letter-spacing: 0.03em;
 }
 
 .preset-btn span {
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   color: var(--ink-muted);
   font-weight: 400;
 }
@@ -1563,6 +1627,17 @@ video {
   gap: 0.1rem;
 }
 
+.slider-scale-ends {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.56rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  margin-top: -0.18rem;
+}
+
 .exposure-live-hint {
   padding-top: 0.15rem;
 }
@@ -1730,6 +1805,7 @@ input[type="range"]::-moz-range-thumb {
   .top-pill,
   .icon-btn,
   .popover-action,
+  .scale-scene-btn,
   .quick-pill,
   .dock-tab,
   .shutter-btn,

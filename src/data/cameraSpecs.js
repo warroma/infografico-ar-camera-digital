@@ -15,7 +15,7 @@ export function ptToUV(xPt, yPt) {
 }
 
 // Nodal origin of all 7 Objetivas vector fan cones in finalized Illustrator Artboard 2 (uuid 3036..3042)
-export const LENS_FAN_ORIGIN_PT = [-3129.87, 299.60];
+export const LENS_FAN_ORIGIN_PT = [-3129.87, 299.80];
 export const LENS_FAN_ORIGIN_UV = ptToUV(LENS_FAN_ORIGIN_PT[0], LENS_FAN_ORIGIN_PT[1]);
 
 // Telephoto high-res center plate covers 1 / TELE_PLATE_SCALE of the wide plate width & height
@@ -280,64 +280,68 @@ export const APERTURES = [1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11, 16, 22, 32].map((f, 
   };
 });
 
-// Exact curved Shutter arc TO THE RIGHT of the Sony α6700 (uuid 110562 bottom sharp -> 110511 top blurred)
-const SHUTTER_ARC_ANCHORS = [
-  [-2229.8, 57.5],   // bottom runner (frozen fast action: 1/4000..1/1000)
-  [-2207.9, 5.7],    // 3rd runner (crisp action: 1/500..1/250)
-  [-2199.7, -54.0],  // 2nd runner (motion lines: 1/125..1/30)
-  [-2200.1, -117.2]  // top runner (ghosted motion blur: 1/8..1/2)
+// Exact pixel-verified centroids of the 4 printed Shutter runner icons (uuid 110562 bottom fast -> 110511 top slow blur)
+export const SHUTTER_RUNNER_ICONS = [
+  { id: 'fast',     pt: [-2230.06, 57.77],   defaultIdx: 1, altIdx: 0 }, // 1/2000 (alt 1/4000) — frozen action
+  { id: 'med-fast', pt: [-2208.89, 5.73],    defaultIdx: 4, altIdx: 3 }, // 1/250  (alt 1/500)  — crisp stride
+  { id: 'med-slow', pt: [-2198.78, -54.23],  defaultIdx: 6, altIdx: 7 }, // 1/60   (alt 1/30)   — motion lines
+  { id: 'slow',     pt: [-2198.16, -117.12], defaultIdx: 8, altIdx: 9 }  // 1/8    (alt 1/2)    — heavy motion blur
 ];
 
-function samplePolylinePt(pts, t) {
-  const clamped = Math.max(0, Math.min(1, t));
-  const scaled = clamped * (pts.length - 1);
-  const i = Math.min(pts.length - 2, Math.floor(scaled));
-  const f = scaled - i;
-  return [
-    pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f,
-    pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f
-  ];
-}
+// Each shutter speed snaps cleanly to the exact centroid of its corresponding printed runner icon (never floating in gaps!)
+const SHUTTER_ICON_FOR_IDX = [0, 0, 0, 1, 1, 2, 2, 2, 3, 3];
 
 export const SHUTTERS = [
   { label: '1/4000', seconds: 1 / 4000, blur: 0.00 },
   { label: '1/2000', seconds: 1 / 2000, blur: 0.02 },
   { label: '1/1000', seconds: 1 / 1000, blur: 0.05 },
-  { label: '1/500',  seconds: 1 / 500,  blur: 0.11 },
-  { label: '1/250',  seconds: 1 / 250,  blur: 0.20 },
-  { label: '1/125',  seconds: 1 / 125,  blur: 0.34 },
-  { label: '1/60',   seconds: 1 / 60,   blur: 0.52 },
-  { label: '1/30',   seconds: 1 / 30,   blur: 0.72 },
-  { label: '1/8',    seconds: 1 / 8,    blur: 0.88 },
+  { label: '1/500',  seconds: 1 / 500,  blur: 0.12 },
+  { label: '1/250',  seconds: 1 / 250,  blur: 0.22 },
+  { label: '1/125',  seconds: 1 / 125,  blur: 0.40 },
+  { label: '1/60',   seconds: 1 / 60,   blur: 0.62 },
+  { label: '1/30',   seconds: 1 / 30,   blur: 0.80 },
+  { label: '1/8',    seconds: 1 / 8,    blur: 0.94 },
   { label: '1/2',    seconds: 1 / 2,    blur: 1.00 }
-].map((s, idx, arr) => {
-  const arcPt = samplePolylinePt(SHUTTER_ARC_ANCHORS, idx / (arr.length - 1));
+].map((s, idx) => {
+  const iconIdx = SHUTTER_ICON_FOR_IDX[idx];
+  const arcPt = SHUTTER_RUNNER_ICONS[iconIdx].pt;
   return {
     ...s,
+    runnerIconIdx: iconIdx,
     arcPt,
     hotspotUV: ptToUV(arcPt[0], arcPt[1])
   };
 });
 
-// Exact curved ISO arc BELOW the Sony α6700 (uuid 110389..110390: 100 moon -> 3200 sun, + high gain at sun)
-const ISO_ARC_PTS = [
-  [-2662.3, 106.5], // ISO 100  (uuid 110389)
-  [-2607.0, 149.5], // ISO 200  (uuid 110388)
-  [-2542.1, 175.9], // ISO 400  (uuid 110387)
-  [-2472.4, 183.9], // ISO 800  (uuid 110386)
-  [-2403.2, 173.1], // ISO 1600 (uuid 110385)
-  [-2339.4, 144.0], // ISO 3200 (uuid 110390)
-  [-2336.5, 128.5], // ISO 6400 (sun side high gain)
-  [-2335.2, 119.5], // ISO 12800
-  [-2334.6, 113.1]  // ISO 25600 (sun icon uuid 128672)
-];
+// Exact measured polar geometry of the semi-circular ISO gradient bar below the Sony α6700 (uuid 110567)
+// Spans continuously from Moon (min = 136°, ISO 100) to Sun (max = 44°, ISO 25600)
+export const ISO_ARC_SPEC = {
+  centerPt: [-2478.0, -74.0],
+  rInnerPt: 210.5,
+  rOuterPt: 244.0,
+  rMidPt: 227.25,
+  angleMinDeg: 136.0, // Left / Moon (Mínimo)
+  angleMaxDeg: 44.0   // Right / Sun (Máximo)
+};
+
+export function isoNormToArcPt(tNorm, radiusPt = ISO_ARC_SPEC.rMidPt) {
+  const t = Math.max(0, Math.min(1, tNorm));
+  const deg = ISO_ARC_SPEC.angleMinDeg - t * (ISO_ARC_SPEC.angleMinDeg - ISO_ARC_SPEC.angleMaxDeg);
+  const rad = (deg * Math.PI) / 180;
+  return [
+    ISO_ARC_SPEC.centerPt[0] + Math.cos(rad) * radiusPt,
+    ISO_ARC_SPEC.centerPt[1] + Math.sin(rad) * radiusPt
+  ];
+}
 
 export const ISOS = [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600].map((iso, idx, arr) => {
-  const arcPt = ISO_ARC_PTS[idx];
+  const tNorm = idx / (arr.length - 1);
+  const arcPt = isoNormToArcPt(tNorm);
   return {
     iso,
+    tNorm,
     label: `ISO ${iso}`,
-    noise: Math.pow(idx / (arr.length - 1), 2.1),
+    noise: Math.pow(tNorm, 2.0),
     arcPt,
     hotspotUV: ptToUV(arcPt[0], arcPt[1])
   };
