@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TELE_PLATE_SCALE } from '../data/cameraSpecs.js';
+import { TELE_PLATE_SCALE, computeEquivalentMm } from '../data/cameraSpecs.js';
 
 const VERT_SHADER = /* glsl */ `
   varying vec2 vUv;
@@ -30,6 +30,8 @@ const FRAG_SHADER = /* glsl */ `
   uniform float uExposureStops;
   uniform float uIsoNoise;
   uniform float uTime;
+  uniform float uShutterCurtain;
+  uniform float uSensorAspect;
 
   float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -162,9 +164,24 @@ const FRAG_SHADER = /* glsl */ `
       exposedSrgb = clamp(exposedSrgb + cmosNoise * uIsoNoise * noiseMask * circleFactor, 0.0, 1.0);
     }
 
+    // 6B. Clean 4:3 pillarbox matte when simulating real crop on Micro 4/3 or Medium Format
+    if (uSensorAspect < 1.45) {
+      float halfW = (uSensorAspect / 1.5) * 0.5;
+      float edgeMask = step(abs(vUv.x - 0.5), halfW);
+      exposedSrgb = mix(vec3(0.025, 0.03, 0.045), exposedSrgb, edgeMask);
+    }
+
     // 7. Composite Sony A6700 OSD + Sensor Crop Guide overlay
     vec4 hud = texture2D(uHudTex, vUv);
     vec3 outCol = mix(exposedSrgb, hud.rgb, hud.a);
+
+    // 8. Smooth focal-plane mechanical shutter curtain sweep when shutter triggers
+    if (uShutterCurtain > 0.001) {
+      float bladeCenter = 1.18 - uShutterCurtain * 1.36;
+      float bladeDist = abs(vUv.y - bladeCenter);
+      float curtainDarken = 1.0 - smoothstep(0.08, 0.20, bladeDist);
+      outCol = mix(outCol, vec3(0.015, 0.02, 0.03), curtainDarken * 0.92);
+    }
 
     gl_FragColor = vec4(outCol, 1.0);
   }
@@ -207,7 +224,9 @@ export class ViewfinderEngine {
       uShutterBlur: { value: 0.20 },
       uExposureStops: { value: 0.0 },
       uIsoNoise: { value: 0.08 },
-      uTime: { value: 0.0 }
+      uTime: { value: 0.0 },
+      uShutterCurtain: { value: 0.0 },
+      uSensorAspect: { value: 1.5 }
     };
 
     this.targets = {
@@ -219,8 +238,12 @@ export class ViewfinderEngine {
       focusDepth: 0.25,
       shutterBlur: 0.20,
       exposureStops: 0.0,
-      isoNoise: 0.08
+      isoNoise: 0.08,
+      sensorAspect: 1.5
     };
+
+    this.shutterAnim = null;
+    this.lastShutterMs = 0;
 
     this.vfScene = new THREE.Scene();
     this.vfCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -242,7 +265,17 @@ export class ViewfinderEngine {
   }
 
   applyState(state) {
-    const { preset, lens, aperture, shutter, iso, formatGuide, autoEV, showHud } = state;
+    const {
+      preset,
+      lens,
+      aperture,
+      shutter,
+      iso,
+      formatGuide,
+      sensorCropMode = 'overlay',
+      autoEV,
+      showHud
+    } = state;
     const bundle = this.presetsMap[preset.id];
     if (bundle) {
       this.uniforms.uWideTex.value = bundle.wideTex;
@@ -250,14 +283,27 @@ export class ViewfinderEngine {
       this.uniforms.uAuxTex.value = bundle.auxTex;
     }
 
-    this.targets.zoom = lens.zoom;
-    this.targets.fisheyeMix = lens.fisheyeMix;
+    const isFillCrop = sensorCropMode === 'fill' && formatGuide && formatGuide.id !== 'compare-off';
+    const cropMult = isFillCrop
+      ? Math.max(0.62, Math.min(3.8, (formatGuide.cropFactor ?? 1.53) / 1.53))
+      : 1.0;
+
+    this.targets.zoom = lens.zoom * cropMult;
+    this.targets.fisheyeMix = cropMult > 1.15
+      ? lens.fisheyeMix * Math.max(0.0, 1.0 - (cropMult - 1.1) * 0.8)
+      : lens.fisheyeMix;
     this.targets.distortion = lens.distortion;
     this.targets.aperture = aperture.f;
-    this.targets.dofMultiplier = lens.dofMultiplier;
+
+    const dofFactor = formatGuide?.dofSensorFactor ?? 1.0;
+    this.targets.dofMultiplier = lens.dofMultiplier * Math.pow(dofFactor, 0.78);
     this.targets.focusDepth = preset.focusDepth;
     this.targets.shutterBlur = shutter.blur;
-    this.targets.isoNoise = iso.noise;
+
+    const noiseMult = formatGuide?.noiseMultiplier ?? 1.0;
+    const smallSensorFloor = Math.max(0, (noiseMult - 1.1) * 0.045);
+    this.targets.isoNoise = Math.min(2.2, iso.noise * noiseMult + smallSensorFloor);
+    this.targets.sensorAspect = isFillCrop ? (formatGuide.aspect ?? 1.5) : 1.5;
 
     // Physical Exposure Value (EV) in stops relative to scene ambient light
     const { f: baseF, shutter: baseS, iso: baseIso } = preset.baseEV;
@@ -274,69 +320,104 @@ export class ViewfinderEngine {
     return rawStops;
   }
 
+  triggerShutterFlash(shutterSeconds = 1 / 250) {
+    const now = performance.now();
+    if (now - this.lastShutterMs < 450) return false;
+    this.lastShutterMs = now;
+    this.shutterAnim = {
+      progress: 0,
+      duration: Math.max(0.16, Math.min(0.42, 0.16 + shutterSeconds * 0.55))
+    };
+    return true;
+  }
+
   drawSonyHud(state, rawStops, showHud = true) {
     const ctx = this.hudCtx;
     const W = this.hudCanvas.width;
     const H = this.hudCanvas.height;
     ctx.clearRect(0, 0, W, H);
 
-    const { preset, lens, aperture, shutter, iso, formatGuide, autoEV } = state;
+    const { preset, lens, aperture, shutter, iso, formatGuide, sensorCropMode = 'overlay', autoEV } = state;
+    const eqMm = computeEquivalentMm(lens.mm, formatGuide);
 
-    // 1. Sensor Format Crop Guide Overlay
+    // 1. Sensor Format Crop Guide Overlay vs Real Crop Badge
     if (formatGuide && formatGuide.id !== 'compare-off') {
-      const maxBoxW = W * 0.88;
-      const maxBoxH = H * 0.74;
+      if (sensorCropMode === 'overlay') {
+        const maxBoxW = W * 0.88;
+        const maxBoxH = H * 0.74;
 
-      let gw = maxBoxW * formatGuide.scale;
-      let gh = gw / formatGuide.aspect;
-      if (gh > maxBoxH * formatGuide.scale) {
-        gh = maxBoxH * formatGuide.scale;
-        gw = gh * formatGuide.aspect;
+        let gw = maxBoxW * formatGuide.scale;
+        let gh = gw / formatGuide.aspect;
+        if (gh > maxBoxH * formatGuide.scale) {
+          gh = maxBoxH * formatGuide.scale;
+          gw = gh * formatGuide.aspect;
+        }
+        const gx = (W - gw) * 0.5;
+        const gy = (H - gh) * 0.49;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(5, 7, 12, 0.58)';
+        ctx.beginPath();
+        ctx.rect(0, 0, W, H);
+        ctx.rect(gx, gy, gw, gh);
+        ctx.fill('evenodd');
+
+        if (!formatGuide.isNative) {
+          const natW = maxBoxW * 0.55;
+          const natH = natW / 1.5;
+          const nx = (W - natW) * 0.5;
+          const ny = (H - natH) * 0.49;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+          ctx.setLineDash([6, 6]);
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(nx, ny, natW, natH);
+          ctx.setLineDash([]);
+        }
+
+        ctx.strokeStyle = formatGuide.isNative ? '#f97316' : '#38bdf8';
+        ctx.lineWidth = 2.6;
+        ctx.strokeRect(gx, gy, gw, gh);
+
+        const cLen = Math.min(20, gw * 0.18);
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy + cLen); ctx.lineTo(gx, gy); ctx.lineTo(gx + cLen, gy);
+        ctx.moveTo(gx + gw - cLen, gy); ctx.lineTo(gx + gw, gy); ctx.lineTo(gx + gw, gy + cLen);
+        ctx.moveTo(gx, gy + gh - cLen); ctx.lineTo(gx, gy + gh); ctx.lineTo(gx + cLen, gy + gh);
+        ctx.moveTo(gx + gw - cLen, gy + gh); ctx.lineTo(gx + gw, gy + gh); ctx.lineTo(gx + gw, gy + gh - cLen);
+        ctx.stroke();
+
+        ctx.font = '700 15px ui-monospace, SFMono-Regular, Consolas, monospace';
+        const badgeTxt = `FORMATO: ${formatGuide.shortLabel.toUpperCase()} (${formatGuide.dimLabel}) · EQ ${eqMm}mm`;
+        const tw = ctx.measureText(badgeTxt).width + 18;
+        ctx.fillStyle = formatGuide.isNative ? 'rgba(249, 115, 22, 0.92)' : 'rgba(14, 116, 144, 0.92)';
+        const labelY = Math.max(50, gy - 28);
+        ctx.fillRect(gx, labelY, tw, 24);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(badgeTxt, gx + 9, labelY + 17);
+        ctx.restore();
+      } else {
+        ctx.save();
+        if (formatGuide.aspect < 1.45) {
+          const activeW = W * (formatGuide.aspect / 1.5);
+          const barX = (W - activeW) * 0.5;
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(barX, 46); ctx.lineTo(barX, H - 56);
+          ctx.moveTo(W - barX, 46); ctx.lineTo(W - barX, H - 56);
+          ctx.stroke();
+        }
+        ctx.font = '700 14px ui-monospace, SFMono-Regular, Consolas, monospace';
+        const badgeTxt = `RECORTE REAL · ${formatGuide.shortLabel.toUpperCase()} (${formatGuide.cropFactor.toFixed(1)}×) · EQ ${eqMm}mm`;
+        const tw = ctx.measureText(badgeTxt).width + 18;
+        const bx = W - tw - 16;
+        ctx.fillStyle = formatGuide.isNative ? 'rgba(249, 115, 22, 0.90)' : 'rgba(14, 116, 144, 0.90)';
+        ctx.fillRect(bx, 56, tw, 24);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(badgeTxt, bx + 9, 73);
+        ctx.restore();
       }
-      const gx = (W - gw) * 0.5;
-      const gy = (H - gh) * 0.49;
-
-      ctx.save();
-      ctx.fillStyle = 'rgba(5, 7, 12, 0.58)';
-      ctx.beginPath();
-      ctx.rect(0, 0, W, H);
-      ctx.rect(gx, gy, gw, gh);
-      ctx.fill('evenodd');
-
-      if (!formatGuide.isNative) {
-        const natW = maxBoxW * 0.55;
-        const natH = natW / 1.5;
-        const nx = (W - natW) * 0.5;
-        const ny = (H - natH) * 0.49;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
-        ctx.setLineDash([6, 6]);
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(nx, ny, natW, natH);
-        ctx.setLineDash([]);
-      }
-
-      ctx.strokeStyle = formatGuide.isNative ? '#f97316' : '#38bdf8';
-      ctx.lineWidth = 2.6;
-      ctx.strokeRect(gx, gy, gw, gh);
-
-      const cLen = Math.min(20, gw * 0.18);
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(gx, gy + cLen); ctx.lineTo(gx, gy); ctx.lineTo(gx + cLen, gy);
-      ctx.moveTo(gx + gw - cLen, gy); ctx.lineTo(gx + gw, gy); ctx.lineTo(gx + gw, gy + cLen);
-      ctx.moveTo(gx, gy + gh - cLen); ctx.lineTo(gx, gy + gh); ctx.lineTo(gx + cLen, gy + gh);
-      ctx.moveTo(gx + gw - cLen, gy + gh); ctx.lineTo(gx + gw, gy + gh); ctx.lineTo(gx + gw, gy + gh - cLen);
-      ctx.stroke();
-
-      ctx.font = '700 16px ui-monospace, SFMono-Regular, Consolas, monospace';
-      const badgeTxt = `FORMATO: ${formatGuide.shortLabel.toUpperCase()}`;
-      const tw = ctx.measureText(badgeTxt).width + 18;
-      ctx.fillStyle = formatGuide.isNative ? 'rgba(249, 115, 22, 0.92)' : 'rgba(14, 116, 144, 0.92)';
-      const labelY = Math.max(50, gy - 28);
-      ctx.fillRect(gx, labelY, tw, 24);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(badgeTxt, gx + 9, labelY + 17);
-      ctx.restore();
     }
 
     if (!showHud) {
@@ -377,13 +458,13 @@ export class ViewfinderEngine {
     ctx.font = '800 18px system-ui, -apple-system, sans-serif';
     ctx.fillText(autoEV ? 'AUTO-EV' : 'M', autoEV ? 23 : 27, 29);
 
-    ctx.font = '700 17px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.font = '700 16px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText(`AF-C  ·  ${lens.mm}mm (${lens.fovDeg})`, autoEV ? 124 : 70, 29);
+    ctx.fillText(`AF-C · ${lens.mm}mm (EQ ${eqMm}mm)`, autoEV ? 120 : 68, 29);
 
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '600 15px system-ui, -apple-system, sans-serif';
-    ctx.fillText(preset.planeBadge.toUpperCase(), W * 0.49, 28);
+    ctx.font = '600 14px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`${preset.planeBadge.split('·')[0].trim().toUpperCase()} · ${formatGuide?.shortLabel ?? 'APS-C'}`, W * 0.53, 28);
 
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '700 15px ui-monospace, SFMono-Regular, Consolas, monospace';
@@ -459,7 +540,18 @@ export class ViewfinderEngine {
     this.uniforms.uShutterBlur.value += (this.targets.shutterBlur - this.uniforms.uShutterBlur.value) * lerpSpeed;
     this.uniforms.uExposureStops.value += (this.targets.exposureStops - this.uniforms.uExposureStops.value) * lerpSpeed;
     this.uniforms.uIsoNoise.value += (this.targets.isoNoise - this.uniforms.uIsoNoise.value) * lerpSpeed;
+    this.uniforms.uSensorAspect.value = this.targets.sensorAspect;
     this.uniforms.uTime.value = elapsed;
+
+    if (this.shutterAnim) {
+      this.shutterAnim.progress += dt / this.shutterAnim.duration;
+      if (this.shutterAnim.progress >= 1.0) {
+        this.shutterAnim = null;
+        this.uniforms.uShutterCurtain.value = 0.0;
+      } else {
+        this.uniforms.uShutterCurtain.value = this.shutterAnim.progress;
+      }
+    }
   }
 
   /**

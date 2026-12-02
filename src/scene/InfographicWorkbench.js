@@ -14,11 +14,12 @@ import {
 } from '../data/cameraSpecs.js';
 
 export class InfographicWorkbench {
-  constructor() {
+  constructor({ loadSimulatedSheet = true } = {}) {
     this.group = new THREE.Group();
     this.boardW = 8.485; // Exact A3 Landscape ratio (1190.55 / 841.89 = 1.41414) * 6.0
     this.boardH = 6.0;
     this.ptScale = this.boardW / ARTBOARD_BOUNDS.width; // ~0.007127 world units per Illustrator pt
+    this.loadSimulatedSheet = loadSimulatedSheet;
 
     this.buildBoard();
     this.buildVectorHighlights();
@@ -48,19 +49,29 @@ export class InfographicWorkbench {
     );
     backing.position.y = -0.055;
     backing.receiveShadow = true;
+    backing.visible = this.loadSimulatedSheet;
     this.group.add(backing);
 
-    const loader = new THREE.TextureLoader();
-    const sheetTex = loader.load('./assets/infografico-ar-v2.webp');
-    sheetTex.colorSpace = THREE.SRGBColorSpace;
-    sheetTex.anisotropy = 8;
-
     this.backingMesh = backing;
-    this.sheetMat = new THREE.MeshStandardMaterial({
-      map: sheetTex,
-      roughness: 0.74,
-      metalness: 0.04
-    });
+    if (this.loadSimulatedSheet) {
+      const loader = new THREE.TextureLoader();
+      const sheetTex = loader.load('./assets/infografico-ar-v2.webp');
+      sheetTex.colorSpace = THREE.SRGBColorSpace;
+      sheetTex.anisotropy = 8;
+
+      this.sheetMat = new THREE.MeshStandardMaterial({
+        map: sheetTex,
+        roughness: 0.74,
+        metalness: 0.04
+      });
+    } else {
+      // Production AR-only mode: invisible raycast hit-plane with zero simulated poster texture
+      this.sheetMat = new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false
+      });
+    }
 
     this.sheetMesh = new THREE.Mesh(new THREE.PlaneGeometry(this.boardW, this.boardH), this.sheetMat);
     this.sheetMesh.rotation.x = -Math.PI * 0.5;

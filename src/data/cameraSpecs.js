@@ -294,26 +294,41 @@ export const ISOS = [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600].map((is
 });
 
 // Exact Illustrator bounds for all 7 nested Sensor Format rectangles & text labels (uuid 1234)
+// Enriched with real physical dimensions (mm), surface area (mm²), 35mm crop factor, noise gain & DoF factor
 export const SENSOR_FORMATS = [
   {
     id: 'compare-off',
     label: 'Visor Limpo (Sem Máscara)',
-    shortLabel: 'Sem Guia',
+    shortLabel: 'APS-C (Nativo)',
     scale: 1.0,
     aspect: 1.5,
+    widthMm: 23.5,
+    heightMm: 15.6,
+    cropFactor: 1.53,
+    areaMm2: 367,
+    noiseMultiplier: 1.0,
+    dofSensorFactor: 1.0,
+    dimLabel: '23,5 × 15,6 mm',
     rectBoundsPt: null,
     labelBoundsPt: null,
-    desc: 'Mostra todo o visor sem linhas de corte comparativas.'
+    desc: 'Mostra todo o visor com o sensor APS-C nativo da A6700 sem guias de corte.'
   },
   {
     id: 'mf',
-    label: 'Medium Format (44×33mm)',
-    shortLabel: 'Medium Format',
+    label: 'Medium Format (43,8×32,9mm)',
+    shortLabel: 'Médio Formato',
     scale: 0.95,
     aspect: 4 / 3,
+    widthMm: 43.8,
+    heightMm: 32.9,
+    cropFactor: 0.79,
+    areaMm2: 1441,
+    noiseMultiplier: 0.50,
+    dofSensorFactor: 1.94,
+    dimLabel: '43,8 × 32,9 mm',
     rectBoundsPt: [-2990.97, -78.27, -2896.43, 16.27],
     labelBoundsPt: [-2990.47, -86.29, -2944.24, -79.69],
-    desc: 'Médio Formato: maior área vertical e total de captura.'
+    desc: 'Médio Formato (0.79×): captura máxima luz, baixíssimo ruído e bokeh muito raso.'
   },
   {
     id: 'ff',
@@ -321,9 +336,16 @@ export const SENSOR_FORMATS = [
     shortLabel: 'Full Frame',
     scale: 0.84,
     aspect: 3 / 2,
+    widthMm: 36.0,
+    heightMm: 24.0,
+    cropFactor: 1.00,
+    areaMm2: 864,
+    noiseMultiplier: 0.68,
+    dofSensorFactor: 1.53,
+    dimLabel: '36,0 × 24,0 mm',
     rectBoundsPt: [-2995.22, -65.52, -2892.18, 3.51],
     labelBoundsPt: [-2983.24, -72.00, -2954.32, -65.40],
-    desc: 'Referência 35mm (1.0×): amplo aproveitamento horizontal.'
+    desc: 'Referência 35mm (1.0×): campo amplo sem corte e ótimo controle de ruído.'
   },
   {
     id: 'apsh',
@@ -331,9 +353,16 @@ export const SENSOR_FORMATS = [
     shortLabel: 'APS-H',
     scale: 0.65,
     aspect: 3 / 2,
+    widthMm: 27.9,
+    heightMm: 18.6,
+    cropFactor: 1.29,
+    areaMm2: 519,
+    noiseMultiplier: 0.86,
+    dofSensorFactor: 1.19,
+    dimLabel: '27,9 × 18,6 mm',
     rectBoundsPt: [-2983.74, -57.86, -2903.66, -4.14],
     labelBoundsPt: [-2884.04, -62.04, -2868.20, -55.99],
-    desc: 'Corte de 1.3× em relação ao Full Frame.'
+    desc: 'Corte de 1.29× em relação ao Full Frame com área intermediária.'
   },
   {
     id: 'apsc',
@@ -341,20 +370,34 @@ export const SENSOR_FORMATS = [
     shortLabel: 'APS-C (A6700)',
     scale: 0.55,
     aspect: 3 / 2,
+    widthMm: 23.5,
+    heightMm: 15.6,
+    cropFactor: 1.53,
+    areaMm2: 367,
+    noiseMultiplier: 1.00,
+    dofSensorFactor: 1.00,
+    dimLabel: '23,5 × 15,6 mm',
     isNative: true,
     rectBoundsPt: [-2977.65, -53.61, -2909.75, -8.39],
     labelBoundsPt: [-3015.32, -57.90, -2998.76, -51.85],
-    desc: 'Sensor nativo da A6700 (corte de 1.5× sobre a projeção Full Frame).'
+    desc: 'Sensor CMOS Exmor R nativo da A6700 (corte 1.53×, equilíbrio ideal).'
   },
   {
     id: 'mft',
-    label: '4/3” Micro Four Thirds',
+    label: '4/3” Micro Four Thirds (17,3×13mm)',
     shortLabel: '4/3”',
     scale: 0.42,
     aspect: 4 / 3,
+    widthMm: 17.3,
+    heightMm: 13.0,
+    cropFactor: 2.00,
+    areaMm2: 225,
+    noiseMultiplier: 1.32,
+    dofSensorFactor: 0.76,
+    dimLabel: '17,3 × 13,0 mm',
     rectBoundsPt: [-2968.72, -49.93, -2918.68, -12.08],
     labelBoundsPt: [-2884.04, -54.21, -2872.88, -48.16],
-    desc: 'Corte de 2.0× (proporção 4:3): metade da diagonal do Full Frame.'
+    desc: 'Corte 2.0× (proporção 4:3): metade da diagonal Full Frame, maior alcance.'
   },
   {
     id: '1in',
@@ -362,21 +405,61 @@ export const SENSOR_FORMATS = [
     shortLabel: '1”',
     scale: 0.31,
     aspect: 3 / 2,
+    widthMm: 13.2,
+    heightMm: 8.8,
+    cropFactor: 2.73,
+    areaMm2: 116,
+    noiseMultiplier: 1.80,
+    dofSensorFactor: 0.56,
+    dimLabel: '13,2 × 8,8 mm',
     rectBoundsPt: [-2962.34, -43.69, -2925.06, -18.31],
     labelBoundsPt: [-2884.04, -47.98, -2878.33, -41.93],
-    desc: 'Corte de 2.7×: aproveita apenas o miolo central da lente.'
+    desc: 'Corte 2.73×: aproveita o centro da lente, com mais ruído e profundidade.'
   },
   {
     id: '1-32',
-    label: '1/3,2” (4,5×3,4mm)',
+    label: '1/3,2” Celular (4,5×3,4mm)',
     shortLabel: '1/3,2”',
     scale: 0.14,
     aspect: 4 / 3,
+    widthMm: 4.54,
+    heightMm: 3.42,
+    cropFactor: 7.62,
+    areaMm2: 15.5,
+    noiseMultiplier: 2.75,
+    dofSensorFactor: 0.22,
+    dimLabel: '4,5 × 3,4 mm',
     rectBoundsPt: [-2950.63, -36.35, -2936.77, -25.66],
     labelBoundsPt: [-3014.49, -38.88, -2998.76, -32.82],
-    desc: 'Sensor diminuto (~7.6×): recorta drasticamente as bordas da cena.'
+    desc: 'Sensor diminuto (~7.62×): quase tudo em foco, exige muito mais ganho no escuro.'
   }
 ];
+
+export function computeEquivalentMm(focalMm, sensorFormat) {
+  return Math.round(focalMm * (sensorFormat?.cropFactor ?? 1.53));
+}
+
+export function evaluateShotDiagnosis({ evStops, autoEV, shutterSeconds, iso, sensorFormat, apertureF }) {
+  const fmtName = sensorFormat?.shortLabel ?? 'APS-C';
+  const eqMm = sensorFormat?.cropFactor ? ` (eq. ${sensorFormat.cropFactor.toFixed(1)}×)` : '';
+
+  if (!autoEV && evStops > 1.5) {
+    return `Superexposta (+${evStops.toFixed(1)} EV): feche o diafragma, reduza o ISO ou acelere o obturador.`;
+  }
+  if (!autoEV && evStops < -1.5) {
+    return `Subexposta (${evStops.toFixed(1)} EV): entre com mais luz abrindo f/ ou aumentando ISO/tempo.`;
+  }
+  if (shutterSeconds >= 1 / 30) {
+    return 'Obturador lento: rastro de movimento visível — exige tripé ou firmeza na mão.';
+  }
+  if (((sensorFormat?.noiseMultiplier ?? 1.0) >= 1.3 && iso >= 1600) || iso >= 6400) {
+    return `Ruído CMOS evidente no sensor ${fmtName} em ISO ${iso}${eqMm}.`;
+  }
+  if (apertureF <= 2.8 && (sensorFormat?.dofSensorFactor ?? 1.0) >= 1.0) {
+    return `Disparo equilibrado! Bokeh raso em f/${apertureF} no sensor ${fmtName}.`;
+  }
+  return `Clique equilibrado no sensor ${fmtName}! Boa nitidez e alcance dinâmico.`;
+}
 
 export const EXPOSURE_TRIANGLE_BOUNDS_PT = [-2375.08, 286.73, -2292.39, 360.40];
 export const EXPOSURE_TRIANGLE_CENTER_UV = ptToUV(

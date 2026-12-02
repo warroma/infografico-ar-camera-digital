@@ -12,12 +12,46 @@
       <canvas id="webgl-canvas" aria-label="Cena 3D interativa da câmera Sony A6700 e do infográfico Luz, Câmera, Ação"></canvas>
     </main>
 
-    <!-- Single-Row Compact Camera Top Bar (<12% viewport height on mobile) -->
+    <!-- Decorative Camera Viewfinder Corner Brackets (strictly non-interactive) -->
+    <div class="vf-frame-corners" aria-hidden="true">
+      <span class="vf-corner vf-tl"></span>
+      <span class="vf-corner vf-tr"></span>
+      <span class="vf-corner vf-bl"></span>
+      <span class="vf-corner vf-br"></span>
+    </div>
+
+    <!-- Subtle AR Aiming Reticle while MindAR scans for the printed infographic -->
+    <div class="ar-scan-reticle" id="ar-scan-reticle" hidden>
+      <div class="reticle-box" aria-hidden="true"></div>
+      <span class="reticle-hint">Aponte para o infográfico Luz, Câmera, Ação</span>
+    </div>
+
+    <!-- Production Direct-AR Launch Gate (shown on GitHub Pages QR entry; hidden on localhost / ?sim=1) -->
+    <section class="ar-launch-gate" id="ar-launch-gate" aria-label="Entrada da Experiência AR" hidden>
+      <div class="gate-card">
+        <span class="eyebrow">Sony α6700 · Realidade Aumentada</span>
+        <h2 class="gate-title">Luz, Câmera, Ação</h2>
+        <p class="gate-desc">
+          Aponte a câmera do seu celular para o infográfico impresso para ver a Sony A6700, abrir o diafragma, testar lentes e inspecionar o sensor CMOS em 3D.
+        </p>
+        <div class="gate-actions">
+          <button type="button" class="gate-primary-btn" id="btn-start-ar-gate">Iniciar Câmera AR</button>
+          <button type="button" class="gate-secondary-btn" id="btn-gate-guide">Ver Guia Rápido</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Single-Row Compact Camera Top Bar (<12% viewport height on phones) -->
     <header class="top-bar" id="top-bar">
       <div class="top-bar-left">
-        <div class="env-switch" role="group" aria-label="Modo de visualização">
+        <div class="env-switch" id="env-switch" role="group" aria-label="Modo de visualização">
           <button type="button" class="seg-btn is-active" data-env="sim" aria-label="Infográfico 3D">3D</button>
           <button type="button" class="seg-btn" data-env="ar" aria-label="Câmera AR">AR</button>
+        </div>
+
+        <div class="ar-cam-badge" id="ar-cam-badge" hidden>
+          <span class="rec-dot" aria-hidden="true"></span>
+          <span>α6700 · AR</span>
         </div>
 
         <div class="brand-inline">
@@ -32,9 +66,19 @@
           class="top-pill top-bring"
           id="btn-bring-visor"
           aria-pressed="false"
-          title="Traz a Sony A6700 e seu visor 3D até a frente da tela"
+          title="Traz a Sony A6700 e seu visor LCD até a frente da tela"
         >
           Visor
+        </button>
+
+        <button
+          type="button"
+          class="top-pill top-cmos"
+          id="btn-inspect-sensor"
+          aria-pressed="false"
+          title="Desmonta a lente e mostra o sensor CMOS iridescente"
+        >
+          CMOS
         </button>
 
         <button
@@ -92,15 +136,16 @@
 
     <!-- Auto-fading Floating Toast Feedback -->
     <div id="status-banner" class="status-banner" role="status" aria-live="polite">
-      Toque na Sony A6700 para focar o visor, arraste para girar ou use pinça.
+      Toque na Sony A6700 para focar o visor, em CMOS para ver o sensor, ou dispare no botão inferior.
     </div>
 
     <!-- Mobile-First Bottom Camera HUD Dock -->
     <section class="bottom-deck" id="bottom-deck" aria-label="Controles da câmera Sony A6700">
-      <!-- Floating Quick-Action Bar shown only while Visor focus is active (anchored cleanly above dock) -->
+      <!-- Floating Quick-Action Bar shown while Visor or CMOS focus is active -->
       <div class="visor-quick-bar" id="visor-quick-bar" hidden>
         <button type="button" class="quick-pill" id="btn-quick-lcd" aria-pressed="false">LCD Lateral</button>
-        <button type="button" class="quick-pill quick-pill-primary" id="btn-quick-return">Devolver Câmera</button>
+        <button type="button" class="quick-pill" id="btn-quick-sensor" aria-pressed="false">Sensor CMOS</button>
+        <button type="button" class="quick-pill quick-pill-primary" id="btn-quick-return">Devolver</button>
       </div>
 
       <!-- Contextual Control Drawer (opens above tab strip on tap; starts collapsed on phones) -->
@@ -125,10 +170,20 @@
 
             <div class="control-card compact-card">
               <div class="control-label-row">
-                <label for="select-format">Formato do Sensor (Corte)</label>
+                <label for="select-format">Formato do Sensor</label>
+                <span class="sensor-meta-badge" id="sensor-meta-badge">23,5 × 15,6 mm · Eq. 207mm</span>
               </div>
               <select id="select-format" class="format-select"></select>
-              <p class="control-hint" id="desc-format">Mostra todo o visor sem linhas de corte comparativas.</p>
+              <div class="sensor-mode-row">
+                <div class="sensor-mode-switch" role="group" aria-label="Modo de exibição do sensor no visor">
+                  <button type="button" class="sensor-mode-btn is-active" id="btn-sensor-overlay" data-sensor-mode="overlay">Moldura</button>
+                  <button type="button" class="sensor-mode-btn" id="btn-sensor-fill" data-sensor-mode="fill">Recorte Real</button>
+                </div>
+                <button type="button" class="util-btn" id="btn-scene-inspect-sensor" aria-pressed="false">
+                  Ver CMOS 3D
+                </button>
+              </div>
+              <p class="control-hint" id="desc-format">Sensor CMOS Exmor R nativo da A6700 (corte 1.53×).</p>
             </div>
           </div>
         </div>
@@ -156,11 +211,21 @@
           </div>
         </div>
 
-        <!-- Tab 3: Luz / Exposição (Abertura, Obturador, ISO) -->
+        <!-- Tab 3: Luz / Exposição (Abertura, Obturador, ISO + Fotômetro) -->
         <div id="panel-exposure" role="tabpanel" aria-labelledby="tab-exposure" hidden>
           <div class="panel-inner">
             <div class="exposure-head-strip">
-              <span class="tel-pill tel-ev" id="drawer-ev-pill">MM +0.0 EV</span>
+              <div class="ev-meter-group">
+                <span class="tel-pill tel-ev" id="drawer-ev-pill">MM +0.0 EV</span>
+                <div class="ev-meter-bar" id="ev-meter-bar" aria-hidden="true">
+                  <span>-3</span>
+                  <div class="ev-meter-track">
+                    <span class="ev-meter-center"></span>
+                    <span class="ev-meter-pin" id="ev-meter-pin"></span>
+                  </div>
+                  <span>+3</span>
+                </div>
+              </div>
               <div class="exposure-quick-btns">
                 <button type="button" class="util-btn" id="btn-drawer-ev" aria-pressed="false">Manual (M)</button>
                 <button type="button" class="util-btn" id="btn-drawer-reset">±0.0 EV</button>
@@ -249,7 +314,7 @@
         </div>
       </div>
 
-      <!-- Always-visible Camera Tab Strip (single row, thumb-friendly 44px+ touch targets) -->
+      <!-- Always-visible Camera Tab Strip + Tactile Shutter Release Button -->
       <div class="dock-bar">
         <div
           class="dock-tablist"
@@ -281,6 +346,16 @@
 
         <button
           type="button"
+          class="shutter-btn"
+          id="btn-shutter-click"
+          aria-label="Disparar foto de teste"
+          title="Disparar foto (cortina do obturador + diagnóstico EXIF)"
+        >
+          <span class="shutter-inner" aria-hidden="true"></span>
+        </button>
+
+        <button
+          type="button"
           class="collapse-btn"
           id="btn-collapse-deck"
           aria-expanded="false"
@@ -298,28 +373,28 @@
     <dialog id="ar-info-dialog" closedby="any" aria-labelledby="ar-info-title">
       <div class="dialog-inner">
         <div class="dialog-top">
-          <h1 id="ar-info-title">Guia WebAR Mobile · Sony A6700</h1>
+          <h1 id="ar-info-title">Guia WebAR · Sony α6700</h1>
           <form method="dialog">
             <button type="submit" class="top-pill" autofocus>Fechar</button>
           </form>
         </div>
 
         <p>
-          O simulador usa fotografias reais alinhadas de <code>8mm</code> (fisheye 180°) até <code>400mm</code> sobre a <strong>Sony A6700</strong> em WebAR.
+          O simulador combina óptica física real (equivalência de sensor, bokeh por CoC e ruído CMOS por área) sobre a <strong>Sony A6700</strong> em WebAR.
         </p>
 
-        <h2>1. Gestos na Sony A6700 e Visor 3D</h2>
+        <h2>1. Gestos, Visor 3D e Sensor CMOS</h2>
         <ul>
-          <li><strong>1 Toque na Câmera (ou Visor):</strong> aproxima a Sony A6700 com a tela articulada ao vivo e esmaece o fundo.</li>
-          <li><strong>Segurar e Arrastar:</strong> gira o corpo 3D para olhar os anéis e o diafragma de 7 lâminas dentro da lente.</li>
-          <li><strong>Pinça com 2 Dedos:</strong> redimensiona a câmera entre <code>0.55×</code> e <code>2.15×</code>.</li>
-          <li><strong>Menu ⋯ / Barra Rápida:</strong> alterna <em>LCD Lateral / Atrás</em>, <em>Mesa / Parede</em> e <em>Manual (M) / Auto-EV</em>.</li>
+          <li><strong>1 Toque na Câmera (ou Visor):</strong> aproxima a Sony A6700 com o LCD articulado ao vivo.</li>
+          <li><strong>Botão CMOS (ou Ver CMOS 3D):</strong> desmonta a lente baioneta E-mount revelando o sensor CMOS com brilho iridescente, cortina de obturador e escalas reais de <em>Médio Formato</em> a <em>Celular 1/3,2”</em>.</li>
+          <li><strong>Segurar e Arrastar:</strong> gira o corpo 3D para olhar o diafragma de 7 lâminas e o reflexo no silício do sensor.</li>
+          <li><strong>Botão Disparador (círculo inferior):</strong> aciona a cortina do obturador e exibe o diagnóstico da exposição.</li>
         </ul>
 
-        <h2>2. Abas Inferiores &amp; Triângulo</h2>
+        <h2>2. Abas Inferiores &amp; Formato do Sensor</h2>
         <ul>
-          <li><strong>Cena:</strong> troca entre <em>Macro (cm)</em>, <em>Médio (m)</em> e <em>Paisagem (km)</em> + recorte do sensor.</li>
-          <li><strong>Lente &amp; Luz:</strong> toque na aba para abrir os sliders; toque novamente na aba aberta ou na seta para recolher e ver toda a câmera.</li>
+          <li><strong>Cena · Formato do Sensor:</strong> alterne entre <em>Moldura</em> (comparação sobreposta) e <em>Recorte Real</em> (crop factor + bokeh + ruído ISO reais preenchidos no visor).</li>
+          <li><strong>Lente, Luz &amp; Triângulo:</strong> controle contínuo de <code>8mm–420mm</code>, abertura, obturador e ISO.</li>
         </ul>
 
         <h2>3. Abrir no Celular (QR Code &amp; AR HTTPS)</h2>
@@ -328,7 +403,7 @@
           <div class="qr-meta">
             <pre><code id="lan-url-text">https://warroma.github.io/infografico-ar-camera-digital/</code></pre>
             <p>
-              Escaneie com a câmera do celular, toque em <strong>AR</strong> e aponte para o infográfico <code>Luz, Câmera, Ação</code>!
+              Escaneie com a câmera do celular, toque em <strong>Iniciar Câmera AR</strong> e aponte para o infográfico <code>Luz, Câmera, Ação</code>!
             </p>
           </div>
         </div>
