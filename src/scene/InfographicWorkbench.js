@@ -201,31 +201,14 @@ export class InfographicWorkbench {
     this.lensDiaBar.rotation.x = -Math.PI * 0.5;
     this.group.add(this.lensDiaBar);
 
-    // 5. Exact Exposure Triangle Vector Outline + Counter-Rotating Orbital Puck (uuid 3491)
+    // 5. Exposure Triangle Counter-Rotating Orbital Puck (sits cleanly inside the bold printed rounded triangle)
     const [tLeft, tTop, tRight, tBot] = EXPOSURE_TRIANGLE_BOUNDS_PT;
     const tMidX = (tLeft + tRight) * 0.5;
     this.triVerticesPt = {
-      aperture: [tMidX, tTop + 10],        // Top vertex: Diafragma / Abertura
-      shutter:  [tRight - 10, tBot - 8],   // Bottom-right vertex: Obturador
-      iso:      [tLeft + 10, tBot - 8]     // Bottom-left vertex: ISO
+      aperture: [tMidX, tTop + 16],        // Top vertex: Diafragma / Abertura
+      shutter:  [tRight - 14, tBot - 11],  // Bottom-right vertex: Obturador
+      iso:      [tLeft + 14, tBot - 11]    // Bottom-left vertex: ISO
     };
-
-    const pTop = this.ptToLocal(tMidX, tTop + 2, 0.011);
-    const pRight = this.ptToLocal(tRight - 2, tBot - 2, 0.011);
-    const pLeft = this.ptToLocal(tLeft + 2, tBot - 2, 0.011);
-    const triGeo = new THREE.BufferGeometry().setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute([
-        pTop.x, pTop.y, pTop.z,
-        pRight.x, pRight.y, pRight.z,
-        pLeft.x, pLeft.y, pLeft.z
-      ], 3)
-    );
-    this.triVectorBorder = new THREE.LineLoop(
-      triGeo,
-      new THREE.LineBasicMaterial({ color: 0xf4f4f2, transparent: true, opacity: 0.52 })
-    );
-    this.group.add(this.triVectorBorder);
 
     this.triPuck = new THREE.Mesh(
       new THREE.CircleGeometry(0.044, 24),

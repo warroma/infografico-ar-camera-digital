@@ -376,7 +376,9 @@ video {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(1rem, env(safe-area-inset-left, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(0.75rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px)) max(0.75rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
   background: radial-gradient(circle at 50% 40%, rgba(12, 12, 14, 0.95) 0%, rgba(4, 4, 5, 0.99) 84%);
   backdrop-filter: blur(12px);
 }
@@ -787,6 +789,9 @@ video {
   inset-inline-start: auto;
   margin: 0;
   inline-size: min(17.5rem, calc(100dvw - 1.3rem));
+  max-block-size: calc(100dvh - max(0.8rem, env(safe-area-inset-top, 0px)) - 3.6rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.55rem;
   border: 1px solid var(--hairline-strong);
   border-radius: 3px;
@@ -1614,10 +1619,17 @@ video {
   gap: 0.55rem;
 }
 
-@container hud-deck (inline-size > 38rem) {
+@container hud-deck (inline-size > 34rem) {
+  #panel-scene .panel-inner {
+    display: grid;
+    grid-template-columns: minmax(13.5rem, 1fr) minmax(15rem, 1.35fr);
+    align-items: start;
+    gap: 0.85rem;
+  }
+
   .exposure-sliders-grid {
     grid-template-columns: repeat(3, 1fr);
-    gap: 1rem;
+    gap: 0.85rem;
   }
 }
 
@@ -1827,6 +1839,7 @@ input[type="range"]::-moz-range-thumb {
 dialog {
   max-inline-size: min(35rem, calc(100dvw - 1.25rem));
   max-block-size: calc(100dvh - 2rem);
+  overflow-y: auto;
   border: 1px solid var(--hairline-strong);
   border-radius: 3px;
   padding: 0;
@@ -1962,4 +1975,145 @@ dialog[open]:where(:not([data-closing]))::backdrop {
 .qr-meta {
   flex: 1 1 13rem;
   min-inline-size: 0;
+}
+
+/* Horizontal / Mobile Landscape Cinema Pro Optimization (short viewports <= 540px tall) */
+@media (orientation: landscape) and (max-height: 540px) {
+  .top-bar {
+    padding-top: max(0.26rem, env(safe-area-inset-top, 0px));
+    padding-bottom: 0.24rem;
+    padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+  }
+
+  .top-pill {
+    min-block-size: 38px;
+    padding: 0 0.58rem;
+  }
+
+  .icon-btn {
+    position: relative;
+    min-block-size: 38px;
+    min-inline-size: 38px;
+  }
+
+  .icon-btn::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+
+  .vf-hud-overlay {
+    inset-block-start: calc(max(0.26rem, env(safe-area-inset-top, 0px)) + 2.65rem);
+    inset-block-end: calc(max(0.26rem, env(safe-area-inset-bottom, 0px)) + 3.45rem);
+    inset-inline-start: max(0.75rem, env(safe-area-inset-left, 0px));
+    inset-inline-end: max(0.75rem, env(safe-area-inset-right, 0px));
+  }
+
+  .status-banner {
+    inset-block-start: calc(max(0.26rem, env(safe-area-inset-top, 0px)) + 2.55rem);
+    padding: 0.22rem 0.68rem;
+    font-size: 0.68rem;
+  }
+
+  .af-frame {
+    inline-size: min(15.5rem, 42dvw, calc((100dvh - 8.2rem) * 1.414));
+  }
+
+  .gate-card {
+    inline-size: min(38rem, 100%);
+    padding: 0.85rem 1.15rem;
+    gap: 0.48rem;
+  }
+
+  .gate-slate-head {
+    padding-bottom: 0.36rem;
+  }
+
+  .gate-title {
+    font-size: clamp(1.2rem, 1rem + 0.9vw, 1.48rem);
+  }
+
+  .gate-desc {
+    font-size: 0.78rem;
+    line-height: 1.36;
+  }
+
+  .gate-permission-note {
+    padding: 0.48rem 0.68rem;
+  }
+
+  .gate-actions {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 0.5rem;
+    margin-top: 0.05rem;
+  }
+
+  .gate-primary-btn,
+  .gate-secondary-btn {
+    min-block-size: 42px;
+  }
+
+  .options-popover {
+    inline-size: min(27rem, calc(100dvw - 1.5rem));
+    inset-block-start: calc(max(0.26rem, env(safe-area-inset-top, 0px)) + 2.65rem);
+  }
+
+  .popover-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.65rem;
+  }
+
+  .bottom-deck {
+    inline-size: min(46rem, calc(100dvw - max(1.2rem, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))));
+    margin-inline: auto;
+    border-inline: 1px solid var(--hairline-strong);
+    border-start-start-radius: 4px;
+    border-start-end-radius: 4px;
+    padding-bottom: max(0.24rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .dock-bar {
+    padding-top: 0.24rem;
+  }
+
+  .dock-tab[role="tab"] {
+    min-block-size: 40px;
+    padding: 0.16rem 0.28rem 0.24rem;
+  }
+
+  .shutter-btn {
+    inline-size: 40px;
+    block-size: 40px;
+  }
+
+  .shutter-inner {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+
+  .collapse-btn {
+    min-block-size: 40px;
+  }
+
+  .visor-quick-bar {
+    inset-block-end: calc(100% + 0.32rem);
+    padding: 0.18rem;
+  }
+
+  .scale-scene-btn,
+  .quick-pill {
+    min-block-size: 38px;
+  }
+
+  .deck-drawer {
+    max-block-size: min(48dvh, 11.5rem);
+  }
+
+  .panel-inner {
+    padding: 0.5rem 0.15rem 0.45rem;
+    gap: 0.48rem;
+  }
 }

@@ -518,8 +518,8 @@ export function evaluateShotDiagnosis({ evStops, autoEV, shutterSeconds, iso, se
   return `Clique equilibrado no sensor ${fmtName}! Boa nitidez e alcance dinâmico.`;
 }
 
-// Finalized Exposure Triangle geometry (uuid 3491 inside 112159, left-center column)
-export const EXPOSURE_TRIANGLE_BOUNDS_PT = [-3048.27, -6.47, -2894.76, 129.72];
+// Finalized Exposure Triangle geometry (updated bold rounded triangle in Artboard 2)
+export const EXPOSURE_TRIANGLE_BOUNDS_PT = [-3043.75, -6.29, -2899.31, 125.87];
 export const EXPOSURE_TRIANGLE_CENTER_UV = ptToUV(
   (EXPOSURE_TRIANGLE_BOUNDS_PT[0] + EXPOSURE_TRIANGLE_BOUNDS_PT[2]) * 0.5,
   (EXPOSURE_TRIANGLE_BOUNDS_PT[1] + EXPOSURE_TRIANGLE_BOUNDS_PT[3]) * 0.5

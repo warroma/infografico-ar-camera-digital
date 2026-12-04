@@ -494,11 +494,20 @@ function glideViewerCameraTo(pos, target) {
   viewerCamGlide = { pos: pos.clone(), target: target.clone() };
 }
 
+function isCompactMobileViewport() {
+  return window.matchMedia('(max-width: 767px), (max-height: 540px)').matches;
+}
+
 function getSimCameraPose() {
-  const isPortrait = camera.aspect < 0.85;
-  return isPortrait
-    ? { fov: 48, pos: new THREE.Vector3(2.95, 6.25, 10.8), target: new THREE.Vector3(2.08, 0.80, -0.15) }
-    : { fov: 42, pos: new THREE.Vector3(2.2, 4.15, 6.0), target: new THREE.Vector3(1.25, 0.95, -0.30) };
+  const vh = window.visualViewport?.height ?? window.innerHeight;
+  if (camera.aspect < 0.85) {
+    return { fov: 48, pos: new THREE.Vector3(2.95, 6.25, 10.8), target: new THREE.Vector3(2.08, 0.80, -0.15) };
+  }
+  if (camera.aspect >= 1.85 || vh <= 520) {
+    // Wide horizontal / mobile landscape framing: centers the entire A3 landscape sheet & Sony α6700 cleanly
+    return { fov: 39, pos: new THREE.Vector3(0.95, 4.45, 6.45), target: new THREE.Vector3(0.42, 0.76, -0.12) };
+  }
+  return { fov: 42, pos: new THREE.Vector3(2.2, 4.15, 6.0), target: new THREE.Vector3(1.25, 0.95, -0.30) };
 }
 
 const initialPose = getSimCameraPose();
@@ -507,11 +516,24 @@ camera.position.copy(initialPose.pos);
 camera.updateProjectionMatrix();
 controls.target.copy(initialPose.target);
 
-// --- Electronic Horizon Level Indicator from Mobile Gyroscope ---
+// --- Electronic Horizon Level Indicator from Mobile Gyroscope (Portrait + Landscape aware!) ---
 let gyroListenerBound = false;
 function handleDeviceOrientation(e) {
   if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
-  const roll = Math.abs(e.beta) > 65 ? e.gamma * 0.4 : e.gamma;
+  const rawAngle = window.screen?.orientation?.angle ?? (typeof window.orientation === 'number' ? window.orientation : 0);
+  const angle = ((rawAngle % 360) + 360) % 360;
+
+  let roll;
+  if (angle === 90) {
+    roll = e.beta;
+  } else if (angle === 270) {
+    roll = -e.beta;
+  } else if (angle === 180) {
+    roll = -e.gamma;
+  } else {
+    roll = Math.abs(e.beta) > 65 ? e.gamma * 0.4 : e.gamma;
+  }
+
   const clamped = Math.max(-28, Math.min(28, roll));
   vfLevelBar.style.transform = `rotate(${clamped.toFixed(1)}deg)`;
   vfLevelBar.classList.toggle('is-level', Math.abs(clamped) <= 2.2);
@@ -826,13 +848,17 @@ function computeBroughtToViewerTransform(outPos, outQuat, outScale) {
   _camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
 
   const drawerOpen = !deckControlsBody.hidden;
+  const vh = window.visualViewport?.height ?? window.innerHeight;
+  const isShortLandscape = vh <= 540 && camera.aspect > 1.15;
 
   if (appState.sensorInspectActive) {
-    const distForHeight = ((1.10 * userScaleFactor) / 0.44) / (2 * tanHalf);
+    const vFill = isShortLandscape ? 0.38 : 0.44;
+    const distForHeight = ((1.10 * userScaleFactor) / vFill) / (2 * tanHalf);
     const distForWidth = ((1.82 * userScaleFactor) / 0.86) / (2 * tanHalf * Math.max(0.35, camera.aspect));
     const dist = Math.max(1.85, Math.max(distForHeight, distForWidth));
 
-    const upShift = (drawerOpen ? 0.14 : 0.055) * (2 * dist * tanHalf);
+    const shiftFrac = isShortLandscape ? (drawerOpen ? 0.165 : 0.085) : (drawerOpen ? 0.14 : 0.055);
+    const upShift = shiftFrac * (2 * dist * tanHalf);
     _desiredTargetWorld
       .copy(camera.position)
       .addScaledVector(_camForward, dist)
@@ -850,11 +876,13 @@ function computeBroughtToViewerTransform(outPos, outQuat, outScale) {
     return;
   }
 
-  const distForHeight = ((0.94 * userScaleFactor) / 0.45) / (2 * tanHalf);
+  const vFill = isShortLandscape ? 0.39 : 0.45;
+  const distForHeight = ((0.94 * userScaleFactor) / vFill) / (2 * tanHalf);
   const distForWidth = ((1.48 * userScaleFactor) / 0.88) / (2 * tanHalf * Math.max(0.35, camera.aspect));
   const dist = Math.max(1.8, Math.max(distForHeight, distForWidth));
 
-  const upShift = (drawerOpen ? 0.145 : 0.055) * (2 * dist * tanHalf);
+  const shiftFrac = isShortLandscape ? (drawerOpen ? 0.17 : 0.088) : (drawerOpen ? 0.145 : 0.055);
+  const upShift = shiftFrac * (2 * dist * tanHalf);
   _desiredTargetWorld
     .copy(camera.position)
     .addScaledVector(_camForward, dist)
@@ -1468,7 +1496,7 @@ function setBringVisor(active) {
     sonyCamera.setSensorInspect(false);
     inspectYawOffset = 0;
     inspectPitchOffset = 0;
-    if (window.matchMedia('(max-width: 767px)').matches) {
+    if (isCompactMobileViewport()) {
       closeDeckDrawer();
     }
     appState.bringVisorToUser = true;
@@ -1492,7 +1520,7 @@ function setSensorInspect(active) {
     appState.bringVisorToUser = false;
     inspectYawOffset = 0;
     inspectPitchOffset = 0;
-    if (window.matchMedia('(max-width: 767px)').matches) {
+    if (isCompactMobileViewport()) {
       closeDeckDrawer();
     }
     appState.sensorInspectActive = true;
@@ -1981,13 +2009,23 @@ canvas.addEventListener('pointercancel', (e) => {
   }
 });
 
-// --- 14. Resize, Environment Boot & Render Loop ---
+// --- 14. Resize, Orientation Adaptation, Environment Boot & Render Loop ---
+let lastWasLandscape = window.innerWidth > window.innerHeight;
+
 function handleViewportResize() {
   const vw = window.visualViewport?.width ?? window.innerWidth;
   const vh = window.visualViewport?.height ?? window.innerHeight;
+  const nowLandscape = vw > vh;
+  const orientationFlipped = nowLandscape !== lastWasLandscape;
+  lastWasLandscape = nowLandscape;
+
   camera.aspect = vw / Math.max(1, vh);
   if (appState.envMode === 'sim') {
-    camera.fov = camera.aspect < 0.85 ? 48 : 42;
+    const pose = getSimCameraPose();
+    camera.fov = pose.fov;
+    if (orientationFlipped && !(appState.bringVisorToUser || appState.sensorInspectActive)) {
+      glideViewerCameraTo(pose.pos, pose.target);
+    }
   }
   camera.updateProjectionMatrix();
   renderer.setSize(vw, vh);
@@ -1996,8 +2034,16 @@ function handleViewportResize() {
   }
 }
 
+function handleOrientationChange() {
+  handleViewportResize();
+  setTimeout(handleViewportResize, 140);
+  setTimeout(handleViewportResize, 340);
+}
+
 window.addEventListener('resize', handleViewportResize);
 window.visualViewport?.addEventListener('resize', handleViewportResize);
+window.addEventListener('orientationchange', handleOrientationChange);
+window.screen?.orientation?.addEventListener?.('change', handleOrientationChange);
 
 if (!allowSimulator) {
   envSwitch.setAttribute('hidden', '');
@@ -2019,7 +2065,7 @@ refreshAllUI();
 
 if (allowSimulator) {
   startCameraEmergence();
-  if (window.matchMedia('(max-width: 767px)').matches) {
+  if (isCompactMobileViewport()) {
     closeDeckDrawer();
   } else {
     openDeckTab('lens');
